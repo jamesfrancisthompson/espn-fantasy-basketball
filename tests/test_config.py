@@ -55,3 +55,16 @@ def test_get_espn_credentials_returns_expected_dict(monkeypatch) -> None:
     assert creds["year"] == 2025
     assert creds["espn_s2"] == "dummy_s2"
     assert creds["swid"] == "{DUMMY-SWID}"
+
+
+def test_get_cache_settings_defaults(monkeypatch) -> None:
+    """
+    Summary:
+        Verify default cache settings when no environment variables
+        are provided.
+    """
+    monkeypatch.setattr(config.os, "environ", {}, raising=False)
+    settings = config.get_cache_settings()
+    assert settings.enabled is True
+    assert settings.ttl_seconds == 21600
+    assert str(settings.cache_dir).endswith("data/cache")

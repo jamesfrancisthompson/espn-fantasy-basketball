@@ -1,9 +1,9 @@
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from espn_api.basketball import League
 from src.config import get_espn_credentials
 
 
-def create_league_from_env() -> League:
+def create_league_from_env(year_override: Optional[int] = None) -> League:
     """
     Summary:
         Create an authenticated ESPN League instance using environment variables.
@@ -20,11 +20,17 @@ def create_league_from_env() -> League:
     """
     creds = get_espn_credentials()
     league_id = creds["league_id"]
-    year = creds["year"]
+    year = year_override if year_override is not None else creds["year"]
     espn_s2 = creds["espn_s2"]
     swid = creds["swid"]
 
-    missing = [k for k, v in creds.items() if v is None]
+    effective = {
+        "league_id": league_id,
+        "year": year,
+        "espn_s2": espn_s2,
+        "swid": swid,
+    }
+    missing = [k for k, v in effective.items() if v is None]
     if missing:
         raise ValueError(
             f"Missing or invalid environment variables for ESPN credentials: {missing}"
