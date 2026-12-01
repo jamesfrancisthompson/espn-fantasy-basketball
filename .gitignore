@@ -10,3 +10,10 @@ build/
 dist/
 *.egg-info/
 /.env
+
+# The static dashboard is maintained in the root dist directory.
+!/dist/
+/dist/*.whl
+/dist/*.tar.gz
+/storage/
+*.tmp
