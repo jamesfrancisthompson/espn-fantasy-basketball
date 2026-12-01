@@ -4,7 +4,7 @@ Weekly projections for 9 category head-to-head format ESPN NBA fantasy basketbal
 
 ## Courtview dashboard
 
-The repository also includes a static dashboard for trade comparisons, free-agent upgrades, team category rankings, and weekly matchup projections. Run it with Node.js 24 or newer using `node scripts/serve.mjs`. [Courtview setup and publishing guide](COURTVIEW.md)
+The repository also includes a static dashboard for trade comparisons, free-agent upgrades, team category rankings, and weekly matchup projections. Generate its data locally, then run it with Node.js 24 or newer. [Courtview setup and publishing guide](COURTVIEW.md)
 
 ## Project Progress
 

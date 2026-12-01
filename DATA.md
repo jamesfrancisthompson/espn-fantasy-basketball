@@ -1,6 +1,6 @@
 # NBA box scores
 
-The initial 2026–27 snapshot covers October 20 through November 30, 2026. It covers 303 completed regular-season games and 484 players. The bulk import had 6,728 appearances. Refreshing November 29–30 directly from ESPN yielded 6,730 appearances in the shipped snapshot. SportsDataverse publishes the underlying ESPN player box scores and schedules. [Box scores](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_player_boxscores) · [Schedules](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_schedules)
+Generate season snapshots locally from ESPN box scores and schedules published by SportsDataverse. The collector writes its database to `storage/` and the dashboard snapshots to `dist/data/`. Both directories are ignored by Git. [Box scores](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_player_boxscores) · [Schedules](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_schedules)
 
 ## Refresh the snapshot
 

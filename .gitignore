@@ -17,3 +17,6 @@ dist/
 /dist/*.tar.gz
 /storage/
 *.tmp
+/dist/data/
+*.sqlite
+*.sqlite-*

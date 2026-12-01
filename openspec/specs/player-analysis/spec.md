@@ -47,3 +47,10 @@ An optional Node collector SHALL fetch completed NBA regular-season box scores d
 #### Scenario: A scheduled run was missed
 - WHEN the collector next runs with the same database
 - THEN it checks the missing dates before advancing its cursor and exports the updated season for the website.
+
+### Requirement: Keep generated data outside version control
+The repository SHALL ignore the runtime database, its backup files, and generated dashboard snapshots. Fresh checkouts SHALL document how to generate snapshots locally before serving the site.
+
+#### Scenario: Refresh and back up the database
+- WHEN a manager runs a sync and makes a backup under storage
+- THEN the generated snapshots and backup remain local and do not appear in ordinary Git staging.

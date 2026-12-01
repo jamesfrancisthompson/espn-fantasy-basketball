@@ -955,7 +955,7 @@ function download(name, obj) {
 }
 async function bundled() {
   const res = await fetch("data/season.json");
-  if (!res.ok) throw Error("Cannot load bundled game logs.");
+  if (!res.ok) throw Error("Cannot load data/season.json. On a fresh checkout, generate the season and schedule snapshots using the setup steps in COURTVIEW.md.");
   return res.json();
 }
 async function replaceData(value) {
