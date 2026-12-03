@@ -194,7 +194,7 @@ export function buildProposals(
   }
   function eligibleSlots(id) {
     const rosterSlots = entries.get(id)?.playerPoolEntry.player.eligibleSlots;
-    const poolSlots = pool.get(id)?.player.eligibleSlots;
+    const poolSlots = pool.get(id)?.player?.eligibleSlots;
     if (rosterSlots && poolSlots) return rosterSlots.filter(slot => poolSlots.includes(slot));
     return rosterSlots ?? poolSlots ?? [];
   }
@@ -256,7 +256,7 @@ export function buildProposals(
     const droppable =
       !locked(outgoing, "rosterLocked") &&
       (!roster.isUsingUndroppableList ||
-        (player.player.droppable !== false && pool.get(outgoing)?.player.droppable !== false));
+        (player.player.droppable !== false && pool.get(outgoing)?.player?.droppable !== false));
     const eligible = [];
     for (const incoming of eligibility) {
       const status = owner(incoming);

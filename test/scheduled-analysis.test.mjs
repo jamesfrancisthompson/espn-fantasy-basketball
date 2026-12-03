@@ -208,6 +208,12 @@ test("proposal eligibility respects transaction locks from either ESPN view", as
   assert.deepEqual(await eligible(), ["2"]);
   league.teams[1].isTransactionLocked = true;
   assert.deepEqual(await eligible(), []);
+
+  // An ownership-only pool entry can still use the player details in the roster.
+  league.teams[1].isTransactionLocked = false;
+  league.teams[1].roster.entries[0].playerPoolEntry = structuredClone(pool[1]);
+  delete pool[1].player;
+  assert.deepEqual(await eligible(), ["2"]);
 });
 
 test("a replacement cannot displace a lineup-locked incumbent on either team", async t => {
