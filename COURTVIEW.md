@@ -93,7 +93,7 @@ sh scripts/install-public-push-check.sh
 .githooks/pre-push --check HEAD
 ```
 
-The hook checks outgoing author, committer and annotated-tag emails, private file paths, and credentials across the commits being pushed. If it blocks a push, correct the unpublished commits and retry. An actual exposed credential also needs rotation. GitHub secret push protection covers supported token types.
+The hook checks outgoing author, committer and annotated-tag emails, private file paths, and credentials across the commits being pushed. If it blocks a push, correct the unpublished commits and retry. An actual exposed credential also needs rotation. The GitHub Actions check scans published branches, tags and pull requests that run the workflow. GitHub secret push protection covers supported token types.
 
 ## Verify
 

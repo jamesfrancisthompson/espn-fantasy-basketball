@@ -12,3 +12,7 @@ Courtview SHALL provide a local pre-push hook that checks every outgoing commit'
 #### Scenario: A later commit removes a private value
 - WHEN an outgoing commit contains private material and a later commit removes it
 - THEN the push is blocked until the outgoing history passes verification.
+
+#### Scenario: A commit comes from a different client
+- WHEN a branch or tag is published through another client
+- THEN CI checks its reachable history using the same privacy rules.
