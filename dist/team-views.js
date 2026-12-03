@@ -1,3 +1,4 @@
+import { lineupForecastView } from "./scheduled-matchup.js";
 import { categories, dateShift, winner } from "./model.js";
 import {
   monday,
@@ -186,7 +187,7 @@ function simulationSummary(a, b, simulation, halfLife) {
     </details></section>`;
 }
 
-export function projectorView(state, rosters, byId, schedule, season) {
+export function projectorView(state, rosters, byId, schedule, season, report, pool) {
   let header = leagueNotice(state);
   const unavailable = (msg) =>
     header + '<section class="panel empty">' + msg + "</section>";
@@ -241,6 +242,15 @@ export function projectorView(state, rosters, byId, schedule, season) {
     return unavailable(
       "Choose your fantasy opponent for this week to see the projected score.",
     );
+  if (report?.lineupPeriod && report.lineupPeriod.start <= week && week <= report.lineupPeriod.end) {
+    const context = report.lineupContext;
+    if (!context) return unavailable(esc(report.notices.join(" ") || "Current ESPN lineup data is unavailable."));
+    const leagueId = team => team.id === "mine" ? report.teamId : Number(team.id.slice(5));
+    const home = leagueId(left), away = leagueId(right);
+    return header + '<section class="panel">' +
+      lineupForecastView(report, home, away, home, context.categories.filter(k => state.cats.includes(k)),
+        state, byId, pool) + '</section>';
+  }
   if (schedule.incompleteWeeks?.includes(week) && finish > state.end)
     return unavailable(
       "NBA matchups are still to be determined for this week. Choose another week or refresh the schedule after fixtures are confirmed.",
@@ -392,7 +402,7 @@ export function projectorView(state, rosters, byId, schedule, season) {
     (past ? wins.tie + " tied · " + wins.na + " unavailable. " : "") +
     (past
       ? "Uses today’s roster assignments."
-      : "Assumes every included player starts every remaining NBA game. Injuries and lineup limits require manual adjustments.") +
+      : "No synced lineup rules for this week. This schedule-only estimate includes every available player’s games.") +
     "</p></section>" +
     (!past ? lineups(a, b) : "") +
     '<p class="fixture-source">NBA schedule · ' +

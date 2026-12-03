@@ -1,0 +1,3 @@
+- [x] Publish the current scoring rosters, slot rules, game limits and fixed score.
+- [x] Apply daily eligible starts and show the counted dates for both teams.
+- [ ] Exercise locked, injured, crowded and capped lineups, manual overrides and the packaged interface.

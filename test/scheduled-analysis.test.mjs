@@ -1,98 +1,19 @@
+import { lineupFixture } from "../test-support/lineup-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { analyze } from "../scripts/scheduled-analysis.mjs";
-import { assignSlots, statId } from "../scripts/league-forecasts.mjs";
+import { assignSlots } from "../scripts/league-forecasts.mjs";
 import { replay } from "../scripts/league-backtest.mjs";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
 
 test("daily league run archives the original forecast, preserves output on failure, then grades the final once", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "courtview-job-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const ids = [1, 2, 3, 4, 5];
-  const pool = ids.map((id) => ({
-    id,
-    onTeamId: id <= 2 ? id : 0,
-    status: id < 3 ? "ONTEAM" : id === 4 ? "WAIVERS" : "FREEAGENT",
-    rosterLocked: id === 5,
-    player: {
-      fullName: "Player " + id,
-      eligibleSlots: [11, 12],
-      defaultPositionId: 3,
-      droppable: true,
-    },
-  }));
-  const teams = pool
-    .slice(0, 2)
-    .map((p) => ({
-      id: p.id,
-      name: "Club <" + p.id + ">",
-      roster: {
-        entries: [{ playerId: p.id, lineupSlotId: 11, playerPoolEntry: p }],
-      },
-    }));
-  const scores = Object.fromEntries(
-    Object.values(statId).map((id) => [id, { score: 3, result: "TIE" }]),
-  );
-  const home = { teamId: 1, cumulativeScore: { scoreByStat: scores } };
-  const away = {
-    teamId: 2,
-    cumulativeScore: { scoreByStat: structuredClone(scores) },
-  };
-  const match = { id: 90, matchupPeriodId: 7, winner: "UNDECIDED", home, away };
-  const league = {
-    id: 10,
-    seasonId: 2027,
-    teams,
-    schedule: [match],
-    scoringPeriodId: 44,
-    status: { currentMatchupPeriod: 7, firstScoringPeriod: 1, transactionScoringPeriod: 45 },
-    settings: {
-      rosterSettings: {
-        lineupSlotCounts: { 11: 1, 12: 1 },
-        isUsingUndroppableList: true,
-      },
-      tradeSettings: {},
-      acquisitionSettings: {},
-      scheduleSettings: { periodTypeId: 2, matchupPeriods: { 7: [7], 8: [8] } },
-      scoringSettings: {
-        scoringType: "H2H_MOST_CATEGORIES",
-        scoringItems: [{ statId: 0 }, { statId: 11 }],
-      },
-    },
-  };
-  const players = ids.map((id) => ({
-    id: String(id),
-    pos: "SF",
-    team: "NYK",
-    name: "Player " + id,
-    games: ["2026-11-21", "2026-11-23", "2026-11-25", "2026-11-28", "2026-12-01"].map(day => [day, 4 * id, id, id, id, id, id, id, id, id, id, 0]),
-  }));
-  writeFileSync(
-    join(dir, "season.json"),
-    JSON.stringify({
-      season: "2026–27",
-      source: "test",
-      asOf: "2026-12-01",
-      players,
-      raterPlayerIds: ids.map(String),
-    }),
-  );
-  writeFileSync(
-    join(dir, "schedule.json"),
-    JSON.stringify({
-      season: "2026–27",
-      start: "2026-10-19",
-      end: "2027-04-11",
-      games: [
-        ["2026-10-20", "NYK", "BOS"],
-        ["2026-12-03", "NYK", "BOS"],
-      ],
-    }),
-  );
+  const { league, match, teams, pool, scores } = lineupFixture(dir);
   let fail = false;
   const request = async (url, options) => {
     assert.equal(options.headers.Cookie, "espn_s2=test; SWID=test");

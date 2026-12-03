@@ -590,12 +590,12 @@ function pageContent() {
   if (moveModes.includes(page)) return moveView();
   if (page === "compare") return matchup() + comparisonImpact();
   if (page !== "teams" && page !== "projector") return listing();
-  if (page === "projector" && data.scheduledLeague && !exploreMatchup) return scheduledMatchup(data.scheduledLeague.report, state.halfLife) + '<button class="link-button" data-action="toggle-matchup">Explore another projection</button>';
+  if (page === "projector" && data.scheduledLeague && !exploreMatchup) return scheduledMatchup(data.scheduledLeague.report, state.halfLife, state, byId, raterPool) + '<button class="link-button" data-action="toggle-matchup">Explore another projection</button>';
   const rosters = fantasyRosters(state.teams, state.ownership, data.players);
   return page === "teams"
     ? standingsView(state, rosters, byId) + powerRankingTestView(data.scheduledLeague?.report.powerRankingTest)
     : (data.scheduledLeague ? '<button class="link-button" data-action="toggle-matchup">Current ESPN matchup</button>' : "") +
-        projectorView(state, rosters, byId, schedule, data.season);
+        projectorView(state, rosters, byId, schedule, data.season, data.scheduledLeague?.report, raterPool);
 }
 function renderAnalysis() {
   rankings();
@@ -990,7 +990,7 @@ document.addEventListener("change", (e) => {
     return;
   }
   if (el.dataset.projectPlayer) {
-    const week = app.querySelector("#match-week").value;
+    const week = el.dataset.week ?? app.querySelector("#match-week").value;
     const ids = new Set(state.lineups[week] ?? []);
     if (el.checked) ids.delete(el.dataset.projectPlayer);
     else ids.add(el.dataset.projectPlayer);
