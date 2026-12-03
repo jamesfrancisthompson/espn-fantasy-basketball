@@ -11,7 +11,7 @@ dist/
 *.egg-info/
 /.env
 
-# The static dashboard is maintained in the root dist directory.
+# The iOS interface assets and shared analysis code are maintained in the root dist directory.
 !/dist/
 /dist/*.whl
 /dist/*.tar.gz
@@ -20,3 +20,11 @@ dist/
 /dist/data/
 *.sqlite
 *.sqlite-*
+
+# Local Xcode state
+xcuserdata/
+DerivedData/
+
+# Private league settings and generated personal feeds
+league.env
+/private/

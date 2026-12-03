@@ -1,10 +1,10 @@
-# espn-fantasy-basketball
+# Courtview
 
-Weekly projections for 9 category head-to-head format ESPN NBA fantasy basketball.
+Courtview pairs free agents and trade targets with a specific player to replace, shows league category standings, and simulates the current matchup. Scheduled scripts on the Mac collect game logs and update the iOS feed, proposals and forecast backtests.
 
-## Courtview dashboard
+For Safari on iPhone, use the [private Tailscale site](COURTVIEW.md#open-on-iphone-with-tailscale).
 
-The repository also includes a static dashboard for trade comparisons, free-agent upgrades, team category rankings, and weekly matchup projections. Generate its data locally, then run it with Node.js 24 or newer. [Courtview setup and publishing guide](COURTVIEW.md)
+The native app runs offline on iPhone and iPad with iOS 17 or later. Open `ios/Courtview.xcodeproj` to build the Courtview target. [Build, private league setup and scheduled updates](COURTVIEW.md)
 
 ## Project Progress
 
@@ -21,13 +21,5 @@ The repository also includes a static dashboard for trade comparisons, free-agen
   - Monte Carlo simulation for weekly category outcomes and win probabilities ([`src/simulation/monte_carlo.py`](src/simulation/monte_carlo.py)).
 - **Visualization**:  
   - Generates grouped bar plots for matchup comparisons ([`src/viz/plots.py`](src/viz/plots.py)).
-- **Streamlit App**:  
-  - Interactive UI for selecting teams and viewing matchup projections ([`app/streamlit_app.py`](app/streamlit_app.py)).
 - **Testing**:  
   - Unit tests for config, API, stat processing, matchup logic, and plotting ([`tests/`](tests/)).
-
-## Next Steps
-
-- Integrate real player stats and schedules into projections.
-- Complete Streamlit UI for full matchup analysis.
-- Add more advanced simulation and visualization features.

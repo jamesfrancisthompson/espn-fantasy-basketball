@@ -1,28 +1,43 @@
 # Courtview
 
-A head-to-head fantasy basketball dashboard for trade comparisons, free-agent upgrades, category standings and weekly matchups.
+An iPhone and iPad app for trade comparisons, free-agent upgrades, category standings and weekly matchups.
 
-## Run locally
+## Prepare app data
 
-With Node.js 24 or newer, generate the two snapshots on first use. Supply the season’s ending year (2027 for 2026–27). Then start the server and open the printed local address.
+With Node.js 24 or newer, generate the two snapshots on first use. Supply the season’s ending year (2027 for 2026–27).
 
 ```sh
 node scripts/refresh-data.mjs 2027
 node scripts/refresh-schedule.mjs 2027
-node scripts/serve.mjs
 ```
 
-In **League Roster**, assign players to your roster or other teams, or import an ownership list. The starter assignments are examples. Each browser saves its own roster and preferences.
+**Moves** opens with paired free-agent replacements sorted by improvement over the outgoing player. Tap anywhere on a free-agent row to compare the named pair. **How we choose** explains the selection. Each rated roster player gets up to five eligible upgrades for your selected half-life and categories. The same free agent can qualify for multiple roster players. The full list is sorted by rating gained. The private sync imports team ownership and checks availability for ESPN’s transaction scoring period. A game-time lock on today’s lineup can still allow an acquisition for tomorrow.
 
-In **Trade Analyzer**, choose two players, toggle scoring categories, and set the lookback and ending date. In **Free Agents**, choose the player you might drop. Rank gain shows how many places the candidate ranks above that player. Value change is the difference in their average category z-scores. Select **Compare** to inspect the individual categories.
+Free-agent proposals use the gain in weighted per-game rating. Each player needs five season appearances. Courtview protects the first two rounds of players by weighted nine-category value and players rostered in at least 95% of ESPN leagues when ownership data is available. [Forecast study and reproduction instructions](FREE-AGENT-RESEARCH.md)
+
+**Trades** screens one-for-one exchanges for category fit on both sides and similar weighted nine-category value. Expand an offer for both teams’ power ranks and your win probability against each opponent before and after the swap. The simulation starts both sides level and uses scheduled NBA games in the upcoming transaction period through the end of the matchup. Offers with a simulated increase in average matchup win probability appear strongest first. When probabilities are unavailable, the screen uses category fit.
+
+**Half-life** applies across Courtview. Choose 7, 15, 30 (default), 45, 60 or 90 days. Each appearance this season counts. At 30 days, a game played 30 days ago has half the weight of the latest date, and one 60 days ago has a quarter. Missed games add no observations. The game-log date in the footer opens Data Manager.
+
+**Player Rankings** uses the same projected per-game rating as Free Agents, across all ownership statuses. The table shows season games played through the snapshot date. **Compare Players** shows the same weighted category averages and highlights the better comparable value. Tap either player name to change the comparison. The ESPN eight-category preset selects the categories, and turnovers remain enabled by default.
+
+## iOS app
+
+Open `ios/Courtview.xcodeproj` in Xcode 15 or newer. The build uses Node.js 24 or newer to package the app interface, app mark, fonts and the two local snapshots from **Prepare app data**. If Xcode cannot find Node, add a user-defined build setting named `NODE_BINARY` with the absolute path from `command -v node`.
+
+Choose the Courtview target and an iOS 17 or newer simulator, then press Run. To install on your own iPhone or iPad, choose your development team under Signing & Capabilities and select your device. Change the bundle identifier if your team requires a different one.
+
+To enable automatic updates, run the daily collector described below and publish its `season.json` and `schedule.json` in one HTTPS directory. Configure the host to return `Access-Control-Allow-Origin: https://courtview.invalid` (or `*` for public files) on both JSON responses. On the phone, open **Data Manager**, enter the directory URL and tap **Refresh now**. The app remembers it after the first successful check.
+
+The app checks on launch and when it returns to the foreground if the last successful check was at least six hours ago. **Refresh now** checks immediately. It saves both snapshots together and opens offline with the latest usable pair. Data Manager shows the check time and the date covered by the game logs. Imported game logs stay active until you choose **Use synced game logs**.
 
 ## Team analysis
 
-In **League Roster → Manage teams**, name your team and add opponents. Assign players with the ownership selector or import the exported roster format. Legacy players marked as belonging to an unspecified opponent stay unavailable as free agents until assigned to a named team.
+**Power Rankings** simulates 1,000 weeks against every other eligible roster using the Matchup player model and selected half-life. Each player with game history gets three starts. Your matchup score averages the results against those opponents, with one point for winning more selected categories and half a point for a tie. The highest score ranks first. Select a category to sort by its simulated score. A team needs usable data for every selected category and a comparable opponent to receive an overall rank. Trade previews use the same draws before and after the swap.
 
-**Team Rankings** shows each current roster’s totals and league rank in every selected category over the lookback. Select a category to sort the table. Tied teams share a rank. FG% and FT% use combined makes and attempts.
+**Weekly forecast comparison** on Power Rankings tests the three-start model against one that projects eligible daily starters using the upcoming NBA schedule and current injury status. Each scheduled league matchup gets 1,000 trials per model at a 30-day half-life. The first pre-week predictions are frozen. After ESPN posts final category results, the daily refresh reports paired Brier scores (lower is better). Weeks forecast with unassigned NBA fixtures are scored separately. If the fixtures become complete before the week starts, both versions remain available in their respective groups.
 
-**Weekly Matchup** compares two teams over a Monday–Sunday week. Through the analysis date it uses recorded games for the current rosters. For later dates it multiplies recent per-game production by the remaining NBA fixtures. Players without recent games are identified and omitted from future totals. Use **Player availability & scheduled games** to sit players for the rest of a week. The default assumes all included players start each game.
+**Matchup** defaults to the current Eastern-time scoring week. Select your opponent once per week for a personal league. You can also select another scoring week to review previously recorded totals. Through the analysis date it uses recorded games for the current rosters. Each of 1,000 trials generates a new box score per remaining player-game from season game logs weighted by the selected half-life. Points, rebounds, assists, steals, blocks, turnovers and shot attempts use player-specific count distributions. Their mean and variance determine the fit (binomial, Poisson or negative binomial). Small effective samples pull the variance toward the Poisson value. Field-goal accuracy, free-throw accuracy and the three-point share of made shots use fitted binomial or beta-binomial models. After sampling points, the projector draws a compatible mix of makes and attempts from those shooting models. Other categories are sampled independently. A single logged game supplies a rate estimate, and a stat with no observed production stays at zero. Each trial scores the two team totals, pooling shooting makes and attempts. Expand **Scoreline probabilities** to see the frequency of each observed record. The weekly table shows expected totals and simulated category odds. Players without season history are identified and omitted from future totals. Use **Player availability & scheduled games** to sit players for the rest of a week. The default assumes all included players start each game.
 
 ## Daily ESPN updates
 
@@ -30,7 +45,7 @@ In **League Roster → Manage teams**, name your team and add opponents. Assign 
 node scripts/sync-espn.mjs
 ```
 
-The collector fills a local SQLite database at `storage/courtview.sqlite` and atomically exports `dist/data/season.json`, then refreshes `dist/data/schedule.json` for the projector. It starts with the locally generated season history when available, catches up through yesterday in US Eastern time, and rechecks the last two processed days for corrections. On a new season it starts from October 1. The browser follows the latest game date unless you select a historical ending date.
+The collector fills a local SQLite database at `storage/courtview.sqlite` and atomically exports `dist/data/season.json`, then refreshes `dist/data/schedule.json` for the projector. It starts with the locally generated season history when available, catches up through yesterday in US Eastern time, and rechecks the last two processed days for corrections. On a new season it starts from October 1. The app follows the latest game date as each new snapshot arrives.
 
 To enable daily collection on a running computer, schedule that command with cron or your host's scheduler. For example, this crontab entry runs at 06:15 in the scheduler's time zone. Substitute the absolute paths for your Node executable and project.
 
@@ -65,13 +80,7 @@ sqlite3 "$restore_dir/courtview.sqlite" ".restore '$backup_file'"
 sqlite3 -readonly "$restore_dir/courtview.sqlite" 'PRAGMA integrity_check; SELECT COUNT(*) FROM appearances;'
 ```
 
-After verifying the restored database, you can resume collection with `node scripts/sync-espn.mjs --database "$restore_dir/courtview.sqlite"` and use that same path in your sync job. The database holds game logs and the sync cursor. For your fantasy rosters and team names, use **League Roster → Import roster → Download list** and keep that file with the backup. [SQLite backup documentation](https://www.sqlite.org/backup.html)
-
-## Publish
-
-Upload the contents of `dist/` to a static web host with `index.html` at the site root. There is no build step. A hosted copy needs the updated `data/season.json` and `data/schedule.json` after each sync. Point the collector's `--output` at that file on a writable host, or include an upload step in your deployment job. Keep SQLite outside the public directory.
-
-The website can also import a snapshot through **Data Manager**. An imported snapshot takes precedence in that browser until you select **Use bundled snapshot**.
+After verifying the restored database, you can resume collection with `node scripts/sync-espn.mjs --database "$restore_dir/courtview.sqlite"` and use that same path in your sync job. The database holds game logs and the sync cursor. The scheduled private snapshot contains ESPN team names and ownership. [SQLite backup documentation](https://www.sqlite.org/backup.html)
 
 ## Verify
 
@@ -79,3 +88,29 @@ The website can also import a snapshot through **Data Manager**. An imported sna
 node --test
 openspec validate --all --strict
 ```
+
+To exercise the iOS interface in macOS WebKit, run these commands from the project root after generating both snapshots.
+
+```sh
+node scripts/package-ios.mjs /tmp/courtview-interface.html
+swiftc -parse-as-library ios/Tests/OfflineApp.swift -o /tmp/courtview-interface-test
+/tmp/courtview-interface-test /tmp/courtview-interface.html
+```
+
+## Scheduled league analysis
+
+Install or update the Mac job from the repository root with `sh scripts/install-daily.sh` using Node 24 or newer. The installer preserves existing settings and stores a standalone Node executable on the host. The Mac LaunchAgent `com.courtview.daily` runs `scripts/daily.sh` at 6:15 a.m. local time while the user is logged in. The shell script runs Node 24, updates NBA game logs, ESPN’s ranker pool and the fixture schedule, verifies a SQLite backup, then publishes the public feed. It reads league settings from `~/Library/Application Support/Courtview/league.env`. Set `ESPN_LEAGUE_ID` and `ESPN_TEAM_ID`. For a private league, also set `ESPN_S2` and `ESPN_SWID`. Keep the file readable only by your account.
+
+After a configured run, the two app feed files are in `~/Library/Application Support/Courtview/private/<season>-<league>-<team>/current/`. Load the private season snapshot to see the scheduled free-agent and trade proposals directly in **Moves**. The scheduled job uses a 30-day half-life with all nine categories including turnovers. **Matchup** shows the current ESPN forecast at the selected half-life. Backtests grade forecasts as originally issued. **Explore another projection** opens the interactive projector. Trade offers must improve both rosters and meet the season-value gap. Waivers and injured-reserve replacements are excluded. ESPN remains the authority on whether a transaction can be submitted.
+
+Forecasts use the current ESPN matchup, recorded category totals and today’s starters. Future days fill eligible active slots in player-rank order using the published NBA schedule. Players currently ruled out stay out for the forecast window. Leagues with unsupported categories show the modeled subset. Incomplete fixture weeks and unsupported lineup caps have an explicit unavailable state.
+
+The first eligible forecast per matchup is frozen with its inputs in `history.sqlite`. Each run grades archived forecasts against settled ESPN category results. The backtest shows sample counts, multiclass Brier scores (lower is better), a recent-average baseline and home-win calibration. Historical accuracy accumulates as archived matchups finish. To replay the saved inputs offline, run `node scripts/replay-forecasts.mjs /path/to/history.sqlite`.
+
+Run the installed job on demand with `launchctl kickstart gui/$(id -u)/com.courtview.daily`. Check `~/Library/Application Support/Courtview/daily.log` for errors. The private analysis and archive stay outside the public feed. In the iOS app, import the private `current/season.json` in Data Manager. For automatic iPhone refreshes, point its HTTPS data directory to a private-network host serving the two JSON files in `current/`. Restrict hosting to trusted devices. The Mac job itself needs no hosting setup.
+
+## Open on iPhone with Tailscale
+
+After the first configured league sync, run `sh scripts/install-tailnet.sh` on the Mac. Open the private HTTP address printed by Tailscale Serve in Safari while signed into Tailscale as the same user. The connection travels inside the encrypted tailnet. The Mac listens on loopback and requires the owner identity supplied by Serve. No ESPN credentials are used by the website. Use Safari’s **Share → Add to Home Screen** for quick access.
+
+The site uses the same Moves, Matchup and Power Rankings screens as the iOS app. Reloading or returning to Safari refreshes the private league data from the last completed sync. Keep the Mac online and its user logged in for remote access. Re-run the installer after interface updates.

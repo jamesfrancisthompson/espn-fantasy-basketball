@@ -35,7 +35,7 @@ test("inclusive lookback, weighted rates and reversed turnovers", () => {
   assert.equal(first.gp, 2);
   assert.equal(first.stats.fg, 0.3);
   assert.equal(first.stats.pts, 3);
-  assert.equal(second.score, -1);
+  assert.ok(Math.abs(second.score + Math.SQRT1_2) < 1e-12);
   assert.equal(winner(first, second, "tov"), "a");
   assert.equal(winner(first, second, "fg"), "b");
   assert.equal(winner(first, second, "ft"), "na");
@@ -63,4 +63,56 @@ test("high-volume shooting creates a greater impact at the same percentage", () 
     rankPlayers(players, "2026-11-30", 1, ["fg"])[0].player.name,
     "high",
   );
+});
+
+test("the rater standardizes period totals and sums the selected categories", () => {
+  const regular = {
+    id: "r",
+    name: "Regular",
+    games: [g("2026-11-29", 4, 8, 2), g("2026-11-30", 4, 8, 2)],
+  };
+  const spot = {
+    id: "s",
+    name: "Spot start",
+    games: [g("2026-11-30", 6, 12, 5)],
+  };
+  const extra = {
+    id: "x",
+    name: "Outside fantasy pool",
+    games: [g("2026-11-30", 30, 30, 0)],
+  };
+  const rows = rankPlayers(
+    [regular, spot, extra],
+    "2026-11-30",
+    15,
+    ["pts", "tov"],
+    new Set(["r", "s"]),
+  );
+  assert.deepEqual(
+    rows.map((row) => row.player.id),
+    ["r", "s"],
+  );
+  assert.ok(rows[0].stats.pts < rows[1].stats.pts);
+  assert.ok(Math.abs(rows[0].score - Math.SQRT2) < 1e-12);
+  assert.equal(rows[0].score, rows[0].z.pts + rows[0].z.tov);
+});
+
+test("shooting measures the change to an eight-player baseline and leaves zero attempts neutral", () => {
+  const players = [
+    [8, 10],
+    [3, 10],
+    [1, 4],
+    [0, 0],
+  ].map(([m, a], i) => ({
+    name: String(i),
+    games: [g("2026-11-30", m, a, 0)],
+  }));
+  // The pool shot 12/24, so the eight-player reference team shot 24/48.
+  const impact = [32 / 58 - 0.5, 27 / 58 - 0.5, 25 / 52 - 0.5, 0];
+  const scale = Math.sqrt(impact.reduce((s, x) => s + x * x, 0) / 3);
+  for (const r of rankPlayers(players, "2026-11-30", 7, ["fg"])) {
+    assert.ok(
+      Math.abs(r.score - impact[Number(r.player.name)] / scale) < 1e-12,
+    );
+  }
 });

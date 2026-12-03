@@ -1,3 +1,6 @@
+import { boxScoreKeys } from "./simulation-samples.js";
+export { boxScoreKeys } from "./simulation-samples.js";
+export { teamStandings } from "./power-rankings.js";
 import { dateShift, validDate } from "./model.js";
 
 const exampleNames = [
@@ -104,35 +107,22 @@ export function readRoster(value, currentTeams, players) {
   return { teams, ownership };
 }
 
-const counts = [
-  "pts",
-  "reb",
-  "ast",
-  "stl",
-  "blk",
-  "fg3m",
-  "fgm",
-  "fga",
-  "ftm",
-  "fta",
-  "tov",
-];
 function totals() {
-  return Object.fromEntries(counts.map((k) => [k, 0]));
+  return Object.fromEntries(boxScoreKeys.map((k) => [k, 0]));
 }
 function stats(t, hasData) {
   return {
-    ...Object.fromEntries(counts.map((k) => [k, hasData ? t[k] : null])),
+    ...Object.fromEntries(boxScoreKeys.map((k) => [k, hasData ? t[k] : null])),
     fg: hasData && t.fga ? t.fgm / t.fga : null,
     ft: hasData && t.fta ? t.ftm / t.fta : null,
   };
 }
 function addRate(t, row, games) {
-  for (const key of counts)
+  for (const key of boxScoreKeys)
     t[key] +=
       games *
       (Object.hasOwn(row.attempts, key)
-        ? row.attempts[key] / row.gp
+        ? row.attempts[key] / (row.halfLife ? 1 : row.gp)
         : row.stats[key]);
 }
 
@@ -146,34 +136,20 @@ export function fantasyRosters(teams, owners, players) {
   return Object.values(rosters);
 }
 
-export function teamStandings(rosters, byId, selected) {
-  const table = rosters.map((team) => {
-    const t = totals();
-    let gp = 0;
-    for (const p of team.players) {
-      const row = byId.get(p.id);
-      if (row) {
-        gp += row.gp;
-        addRate(t, row, row.gp);
-      }
-    }
-    return { ...team, gp, stats: stats(t, gp > 0), ranks: {} };
-  });
-  for (const k of selected) {
-    const eligible = table
-      .filter((t) => t.stats[k] != null)
-      .sort((a, b) => (a.stats[k] - b.stats[k]) * (k === "tov" ? 1 : -1));
-    eligible.forEach((t, i) => {
-      t.ranks[k] =
-        i && Math.abs(t.stats[k] - eligible[i - 1].stats[k]) < 1e-9
-          ? eligible[i - 1].ranks[k]
-          : i + 1;
-    });
-  }
-  return table;
-}
 export function monday(day) {
   return dateShift(day, -((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7));
+}
+
+export function defaultMatchWeek(state, now = new Date()) {
+  const day = state.latest
+    ? new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/New_York",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now)
+    : state.end;
+  return monday(day);
 }
 
 export function usableSchedule(schedule, season) {
@@ -216,22 +192,13 @@ export function projectTeam(
     for (const g of p.games) {
       if (g[0] < start || g[0] > finish || g[0] > cutoff) continue;
       gp++;
-      counts.forEach((k, i) => {
+      boxScoreKeys.forEach((k, i) => {
         actual[k] += g[i + 1];
       });
     }
     played += gp;
     const teamCode =
-      {
-        GS: "GSW",
-        NO: "NOP",
-        NY: "NYK",
-        SA: "SAS",
-        UTAH: "UTA",
-        WSH: "WAS",
-        BRK: "BKN",
-        PHO: "PHX",
-      }[p.team] ?? p.team;
+      nbaClub(p.team);
     const unknownTeam = finish > cutoff && !known.has(teamCode);
     const left = gamesLeft.get(teamCode) ?? 0,
       rate = byId.get(p.id);
@@ -239,8 +206,8 @@ export function projectTeam(
     let issue = "";
     if (!excludedPlayer) {
       if (unknownTeam) issue = "Unknown NBA team";
-      else if (left && !rate) issue = "No recent games";
-      if (issue === "No recent games") unrated.push(p.name);
+      else if (left && !rate) issue = "No season games";
+      if (issue === "No season games") unrated.push(p.name);
       else if (issue) missing.push(p.name + " (" + issue.toLowerCase() + ")");
       else if (left) {
         addRate(forecast, rate, left);
@@ -249,6 +216,8 @@ export function projectTeam(
     }
     details.push({
       player: p,
+      games: rate?.games ?? [],
+      halfLife: rate?.halfLife,
       played: gp,
       left: unknownTeam ? null : left,
       excluded: excludedPlayer,
@@ -256,7 +225,7 @@ export function projectTeam(
     });
   }
   const combined = Object.fromEntries(
-    counts.map((k) => [k, actual[k] + forecast[k]]),
+    boxScoreKeys.map((k) => [k, actual[k] + forecast[k]]),
   );
   return {
     ...team,
@@ -274,3 +243,38 @@ export function projectTeam(
     ),
   };
 }
+
+// Assign higher-ranked players first, moving an incumbent to another eligible
+// slot when that also allows the next player to start.
+export function assignSlots(candidates, counts, includeBench = false) {
+  const slots = Object.entries(counts)
+    .filter(([s]) => Number(s) < (includeBench ? 13 : 12))
+    .flatMap(([slot, count]) => Array(count).fill(Number(slot)));
+  const used = new Map();
+  function seat(player, seen) {
+    for (const [i, slot] of slots.entries()) {
+      if (seen.has(i) || !player.eligible.includes(slot)) continue;
+      seen.add(i);
+      if (!used.has(i) || seat(used.get(i), seen)) {
+        used.set(i, player);
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const player of candidates) seat(player, new Set());
+  return [...used.values()];
+}
+
+
+const clubs = {
+        GS: "GSW",
+        NO: "NOP",
+        NY: "NYK",
+        SA: "SAS",
+        UTAH: "UTA",
+        WSH: "WAS",
+        BRK: "BKN",
+        PHO: "PHX",
+      };
+export const nbaClub = code => clubs[code] ?? code;

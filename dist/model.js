@@ -17,63 +17,93 @@ export function dateShift(date, days) {
     .toISOString()
     .slice(0, 10);
 }
-export function rankPlayers(players, end, days, selected) {
+export function boxScoreRow(player, games, sums, gp = games.length) {
+  const [pts, reb, ast, stl, blk, fg3m, fgm, fga, ftm, fta, tov] = sums;
+  const stats = {
+    pts: pts / gp,
+    reb: reb / gp,
+    ast: ast / gp,
+    stl: stl / gp,
+    blk: blk / gp,
+    fg3m: fg3m / gp,
+    tov: tov / gp,
+    fg: fga ? fgm / fga : null,
+    ft: fta ? ftm / fta : null,
+  };
+  return {
+    player,
+    games,
+    gp: games.length,
+    stats,
+    totals: { pts, reb, ast, stl, blk, fg3m, tov },
+    attempts: { fgm, fga, ftm, fta },
+  };
+}
+
+export function playerWindowRows(players, end, days) {
   const start = dateShift(end, 1 - days);
   const rows = [];
-  const shooting = { fgm: 0, fga: 0, ftm: 0, fta: 0 };
   for (const player of players) {
     const sums = Array(11).fill(0);
-    let gp = 0;
+    const games = [];
     for (const game of player.games) {
       if (game[0] < start || game[0] > end) continue;
-      gp++;
+      games.push(game);
       for (let i = 0; i < sums.length; i++) sums[i] += game[i + 1];
     }
+    const gp = games.length;
     if (!gp) continue;
-    const [pts, reb, ast, stl, blk, fg3m, fgm, fga, ftm, fta, tov] = sums;
-    const stats = {
-      pts: pts / gp,
-      reb: reb / gp,
-      ast: ast / gp,
-      stl: stl / gp,
-      blk: blk / gp,
-      fg3m: fg3m / gp,
-      tov: tov / gp,
-      fg: fga ? fgm / fga : null,
-      ft: fta ? ftm / fta : null,
-    };
-    for (const [key, value] of Object.entries({ fgm, fga, ftm, fta }))
-      shooting[key] += value;
-    rows.push({
-      player,
-      gp,
-      stats,
-      attempts: { fgm, fga, ftm, fta },
-      z: {},
-      score: 0,
-    });
+    rows.push(boxScoreRow(player, games, sums));
+  }
+  return rows;
+}
+
+export function rankWindowRows(windowRows, selected, playerPool) {
+  const rows = windowRows
+    .filter((row) => !playerPool || playerPool.has(row.player.id))
+    .map((row) => ({ ...row, z: {}, score: 0 }));
+  const shooting = { fgm: 0, fga: 0, ftm: 0, fta: 0 };
+  for (const row of rows) {
+    for (const key of Object.keys(shooting)) shooting[key] += row.attempts[key];
+  }
+  if (rows.length < 2) {
+    for (const row of rows) {
+      row.z = Object.fromEntries(selected.map((key) => [key, 0]));
+      row.rank = 1;
+    }
+    return rows;
   }
   for (const key of selected) {
-    const values = rows.map((row) => {
-      if (key === "fg" || key === "ft") {
-        const made = key + "m",
-          attempted = key + "a";
-        const baseline = shooting[attempted]
-          ? shooting[made] / shooting[attempted]
+    let differences;
+    if (key === "fg" || key === "ft") {
+      const made = key + "m",
+        attempted = key + "a";
+      const poolRate = shooting[attempted]
+        ? shooting[made] / shooting[attempted]
+        : 0;
+      // ESPN measures the percentage shift after adding a player to eight
+      // average players. A player with no attempts has zero impact.
+      const referenceAttempts = (8 * shooting[attempted]) / rows.length;
+      differences = rows.map((row) => {
+        const attempts = row.attempts[attempted];
+        return attempts
+          ? (row.attempts[made] - attempts * poolRate) /
+              (referenceAttempts + attempts)
           : 0;
-        return (
-          (row.attempts[made] - row.attempts[attempted] * baseline) / row.gp
-        );
-      }
-      return row.stats[key] * (key === "tov" ? -1 : 1);
-    });
-    const mean = values.reduce((sum, n) => sum + n, 0) / rows.length;
-    const sd = Math.sqrt(
-      values.reduce((sum, n) => sum + (n - mean) ** 2, 0) / rows.length,
+      });
+    } else {
+      const mean =
+        rows.reduce((sum, row) => sum + row.totals[key], 0) / rows.length;
+      differences = rows.map(
+        (row) => (row.totals[key] - mean) * (key === "tov" ? -1 : 1),
+      );
+    }
+    const scale = Math.sqrt(
+      differences.reduce((sum, d) => sum + d * d, 0) / (rows.length - 1),
     );
     rows.forEach((row, i) => {
-      row.z[key] = sd > 1e-10 ? (values[i] - mean) / sd : 0;
-      row.score += row.z[key] / selected.length;
+      row.z[key] = scale > 1e-12 ? differences[i] / scale : 0;
+      row.score += row.z[key];
     });
   }
   rows.sort(
@@ -86,6 +116,14 @@ export function rankPlayers(players, end, days, selected) {
         : i + 1;
   });
   return rows;
+}
+
+export function rankPlayers(players, end, days, selected, playerPool) {
+  return rankWindowRows(
+    playerWindowRows(players, end, days),
+    selected,
+    playerPool,
+  );
 }
 
 export function winner(a, b, key) {
@@ -113,6 +151,14 @@ export function validateData(data) {
     data.players.length < 2
   )
     throw Error("Include season, source, asOf and at least two players.");
+  if (
+    data.raterPlayerIds != null &&
+    (!Array.isArray(data.raterPlayerIds) ||
+      !data.raterPlayerIds.length ||
+      !data.raterPlayerIds.every((id) => typeof id === "string" && id.trim()) ||
+      new Set(data.raterPlayerIds).size !== data.raterPlayerIds.length)
+  )
+    throw Error("Invalid fantasy player pool.");
   const ids = new Set();
   for (const p of data.players) {
     if (

@@ -1,13 +1,17 @@
 import test from "node:test";
+import { projectorView } from "../dist/team-views.js";
 import assert from "node:assert/strict";
+import { simulateMatchup } from "../dist/matchup-simulation.js";
 import { rankPlayers, keys, winner } from "../dist/model.js";
 import {
+  boxScoreKeys,
   teamStandings,
   projectTeam,
   fantasyRosters,
   leagueState,
   readRoster,
   monday,
+  defaultMatchWeek,
 } from "../dist/league.js";
 
 const day = (d, fgm, fga, tov) => [
@@ -54,26 +58,40 @@ const schedule = {
   ],
 };
 
-test("team standings use volume-weighted shooting, competition ties and low turnovers", () => {
-  const [a, b, c] = teamStandings(rosters, rates, keys);
-  assert.equal(a.stats.pts, 12);
-  assert.equal(a.stats.fg, 6 / 14);
-  assert.equal(b.ranks.fg, 1);
-  assert.equal(a.ranks.pts, 1);
-  assert.equal(b.ranks.pts, 1);
-  assert.equal(a.ranks.tov, b.ranks.tov);
-  assert.equal(a.gp, 3);
-  assert.equal(c.ranks.tov, undefined);
-  assert.equal(c.stats.fg, null);
-  const reduced = teamStandings(
-    fantasyRosters(teams, { guard: "mine", center: "team-a" }, players),
-    rates,
-    ["tov"],
-  );
-  assert.equal(reduced[0].ranks.tov, 1);
-  assert.equal(reduced[1].ranks.tov, 2);
-  assert.equal(reduced[0].ranks.pts, undefined);
+test("standings score the same weekly draws as the matchup simulator", () => {
+  const categories = ["pts", "fg", "tov"];
+  const [home, away, empty] = teamStandings(rosters, rates, categories);
+  const neutralTeam = team => ({
+    actual: Object.fromEntries(boxScoreKeys.map(key => [key, 0])),
+    stats: { pts: 0 },
+    details: team.players.map(player => ({ ...rates.get(player.id), left: 3 })),
+  });
+  const prediction = simulateMatchup(neutralTeam(home), neutralTeam(away), categories);
+  const share = counts => (counts.a + counts.tie / 2) / (prediction.trials - counts.na);
+  assert.equal(home.scores.overall, share(prediction.outcomes));
+  for (const key of categories) assert.equal(home.scores[key], share(prediction.categories[key]));
+  assert.equal(away.scores.overall, 1 - home.scores.overall);
+  assert.deepEqual(empty.scores, {});
+  assert.equal(empty.powerRank, undefined);
 });
+test("equal rebound averages can have different power ranks due to player variance", () => {
+  const rebounds = [
+    Array(20).fill(8),
+    Array.from({ length: 20 }, (_, i) => i % 5 === 0 ? 40 : 0),
+    Array(20).fill(7),
+  ];
+  const players = ["steady", "streaky", "rival"].map((id, i) =>
+    p(id, "BOS", rebounds[i].map(value => [cutoff, 0, value, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
+  );
+  const byId = new Map(rankPlayers(players, cutoff, 30, ["reb"]).map(row => [row.player.id, row]));
+  assert.equal(byId.get("steady").stats.reb, byId.get("streaky").stats.reb);
+  const rosters = players.map(player => ({ id: player.id, players: [player] }));
+  const ranks = teamStandings(rosters, byId, ["reb"]);
+  assert.ok(ranks[0].scores.overall > ranks[1].scores.overall);
+  assert.ok(ranks[0].powerRank < ranks[1].powerRank);
+  assert.deepEqual(teamStandings(rosters, byId, ["reb"]), ranks);
+});
+
 test("weekly projection adds actual games once, uses exact remaining NBA fixtures and combines attempts", () => {
   const a = projectTeam(rosters[0], rates, schedule, cutoff, cutoff);
   assert.equal(a.played, 1);
@@ -161,4 +179,64 @@ test("named roster imports round trip and preserve customized legacy ownership",
       ids,
     ),
   );
+});
+
+test("all-play scores weight opponents equally, share ties and skip unavailable results", () => {
+  const three = players.slice(0, 3).map(p => ({ id: p.id, players: [p] }));
+  const league = teamStandings(three, rates, ["pts", "tov"]);
+  const duels = three.slice(1).map(rival => teamStandings([three[0], rival], rates, ["pts", "tov"]));
+  const expected = duels.reduce((sum, pair) => sum + pair[0].scores.overall, 0) / 2;
+  assert.equal(league[0].scores.overall, expected);
+  const ties = teamStandings(three, rates, ["blk"]);
+  assert.deepEqual(ties.map(t => [t.powerRank, t.scores.overall]), [[1, 0.5], [1, 0.5], [1, 0.5]]);
+  for (const team of teamStandings(three, rates, ["ft", "pts"])) {
+    assert.equal(team.powerRank, undefined);
+    assert.equal(team.ranks.ft, undefined);
+    assert.ok(team.ranks.pts);
+  }
+  assert.equal(teamStandings([three[0]], rates, ["pts"])[0].powerRank, undefined);
+  assert.deepEqual(teamStandings(three, rates, []).map(t => t.powerRank), [undefined, undefined, undefined]);
+});
+test("current matchup week follows Eastern time across a Monday rollover and honors historical windows", () => {
+  const latest = { latest: true, end: "2026-12-01" };
+  assert.equal(
+    defaultMatchWeek(latest, new Date("2026-12-07T04:50Z")),
+    "2026-11-30",
+  );
+  assert.equal(
+    defaultMatchWeek(latest, new Date("2026-12-07T05:10Z")),
+    "2026-12-07",
+  );
+  assert.equal(
+    defaultMatchWeek({ latest: false, end: "2026-12-06" }),
+    "2026-11-30",
+  );
+});
+
+test("a personal matchup requires an opponent for the displayed scoring week", () => {
+  const state = {
+    latest: false,
+    end: cutoff,
+    cats: ["pts"],
+    days: 7,
+    ownership: {},
+    matchPairs: { "2026-11-30": { a: "mine", b: "team-a" } },
+  };
+  const fixtures = {
+    ...schedule,
+    season: "2026–27",
+    start: cutoff,
+    end: "2026-12-13",
+    asOf: cutoff,
+    source: "Fixture",
+  };
+  const show = () =>
+    projectorView(state, rosters, rates, fixtures, fixtures.season);
+  assert.match(show(), /Projected result/);
+  state.matchWeek = "2026-12-07";
+  assert.match(show(), /Choose your fantasy opponent for this week/);
+  delete state.matchWeek;
+  assert.match(show(), /Projected result/);
+  state.end = "2026-12-21";
+  assert.match(show(), /schedule does not cover this scoring week/);
 });

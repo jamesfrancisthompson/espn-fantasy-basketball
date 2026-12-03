@@ -1,0 +1,38 @@
+import { validDate, validateData } from "./model.js";
+import { usableSchedule } from "./league.js";
+
+export function feedDirectory(value) {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+    throw Error("Enter an HTTPS directory URL without credentials, a query, or a fragment.");
+  if (!url.pathname.endsWith("/")) url.pathname += "/";
+  return url.href;
+}
+
+export function validatePair(season, schedule, previous) {
+  validateData(season);
+  if (!usableSchedule(schedule, season.season) || !validDate(schedule.asOf) ||
+      schedule.start > schedule.end || typeof schedule.source !== "string" ||
+      !schedule.games.every(game => Array.isArray(game) && game.length === 3 &&
+        validDate(game[0]) && game[0] >= schedule.start && game[0] <= schedule.end &&
+        typeof game[1] === "string" && typeof game[2] === "string" &&
+        game[1].trim() && game[2].trim() && game[1] !== game[2]) ||
+      (schedule.incompleteWeeks != null && !(Array.isArray(schedule.incompleteWeeks) &&
+        schedule.incompleteWeeks.every(validDate))))
+    throw Error("The fixture data is invalid or belongs to a different season.");
+  if (season.asOf < previous.season.asOf ||
+      (season.season === previous.season.season && schedule.asOf < previous.schedule.asOf))
+    throw Error("The host has older data than this device.");
+}
+export async function downloadPair(url, previous) {
+  const signal = AbortSignal.timeout(30000);
+  const [season, schedule] = await Promise.all(["season", "schedule"].map(async name => {
+    const response = await fetch(new URL(name + ".json", url), {
+      cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer", signal,
+    });
+    if (!response.ok) throw Error(name + ".json returned HTTP " + response.status + ".");
+    return response.json();
+  }));
+  validatePair(season, schedule, previous);
+  return { url, checked: Date.now(), season, schedule };
+}

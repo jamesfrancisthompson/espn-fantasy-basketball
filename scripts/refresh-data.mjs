@@ -1,3 +1,4 @@
+import { applyFantasyStats, fetchRaterPool } from "./rater-pool.mjs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
@@ -161,9 +162,12 @@ async function refresh() {
     .sort()
     .at(-1);
   const season = `${Number(year) - 1}–${year.slice(2)}`;
+  const raterPool = await fetchRaterPool(year);
+  applyFantasyStats(players, raterPool, new Map([...games].map(([id, game]) => [id, game.date])));
   const data = {
     source: "ESPN box scores via sportsdataverse/hoopR",
     sourceUrl,
+    raterPlayerIds: [...raterPool.keys()].sort(),
     season,
     asOf,
     players,

@@ -96,6 +96,11 @@ test("daily sync tolerates a rerun and preserves the last export on incomplete d
     snapshotPath,
     databasePath,
     fetchJson,
+    getRaterPool: async () =>
+      new Map([
+        ["1", []],
+        ["2", []],
+      ]),
   };
   broken = true;
   await assert.rejects(syncSeason(args), /Incomplete box/);
@@ -105,8 +110,30 @@ test("daily sync tolerates a rerun and preserves the last export on incomplete d
   const first = await readFile(snapshotPath, "utf8");
   await syncSeason(args);
   assert.equal(await readFile(snapshotPath, "utf8"), first);
+  assert.deepEqual(JSON.parse(first).raterPlayerIds, ["1", "2"]);
   assert.equal(JSON.parse(first).players[0].games.length, 2);
   const db = new DatabaseSync(databasePath);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM appearances").get().n, 4);
   db.close();
+});
+
+test("fantasy stat corrections match the event date or a verified scoring period in a seeded log", async () => {
+  const { applyFantasyStats } = await import("../scripts/rater-pool.mjs");
+  const line = (d) => [d, 2, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0];
+  const player = { id: "1", games: [line("2026-11-30"), line("2026-12-01")] };
+  const stats = { 0: 2, 6: 3, 13: 1, 14: 1 };
+  const pool = new Map([
+    [
+      "1",
+      [
+        { externalId: "a", scoringPeriodId: 40, stats },
+        { externalId: "b", scoringPeriodId: 41, stats },
+      ],
+    ],
+  ]);
+  applyFantasyStats([player], pool, new Map([["b", "2026-12-01"]]));
+  assert.deepEqual(
+    player.games.map((g) => g[2]),
+    [3, 3],
+  );
 });

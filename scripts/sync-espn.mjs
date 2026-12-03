@@ -1,3 +1,4 @@
+import { applyFantasyStats, fetchRaterPool } from "./rater-pool.mjs";
 import { refreshSchedule } from "./refresh-schedule.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile, rename, writeFile, rm } from "node:fs/promises";
@@ -131,6 +132,7 @@ export async function syncSeason({
   snapshotPath,
   databasePath,
   fetchJson = getJson,
+  getRaterPool = fetchRaterPool,
 }) {
   const season = year - 1 + "–" + String(year).slice(-2);
   const firstDay = year - 1 + "-10-01";
@@ -247,11 +249,13 @@ export async function syncSeason({
         advance.run(season, day);
       });
     }
+    const raterPool = await getRaterPool(year);
     // Serialize exports with updates so overlapping runs cannot publish a stale view.
     db.exec("BEGIN IMMEDIATE");
     const temporary = snapshotPath + "." + randomUUID() + ".tmp";
     try {
       const players = new Map();
+      const eventDates = new Map();
       let asOf;
       for (const row of db
         .prepare(
@@ -259,6 +263,7 @@ export async function syncSeason({
         )
         .iterate(season)) {
         asOf = row.day;
+        if (row.game_id) eventDates.set(row.game_id, row.day);
         const player = players.get(row.player_id) ?? {
           id: row.player_id,
           games: [],
@@ -268,10 +273,12 @@ export async function syncSeason({
         players.set(player.id, player);
       }
       if (!asOf) return { season, players: 0 };
+      applyFantasyStats(players.values(), raterPool, eventDates);
       const snapshot = validateData({
         source:
           "ESPN box scores (season history may include SportsDataverse imports)",
         sourceUrl: api + "/scoreboard",
+        raterPlayerIds: [...raterPool.keys()].sort(),
         season,
         asOf,
         players: [...players.values()].sort((a, b) =>

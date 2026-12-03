@@ -6,50 +6,121 @@ Help a head-to-head fantasy basketball manager compare trades and identify free-
 
 ## Requirements
 
-### Requirement: Rank players for the selected categories and dates
-The app SHALL rank players with games in the inclusive lookback ending on the chosen date. It SHALL support any nonempty subset of FG%, FT%, 3PM, PTS, REB, AST, STL, BLK and TO, preset windows including 7, 14 and 21 days, and a custom number of days. It SHALL calculate ranks from the selected categories.
+### Requirement: Switch between roster move suggestions
+The app SHALL open to a Roster moves screen with a Free Agents / Trades selector. Both modes SHALL use the same replacement layout, analysis settings and player comparison action.
+
+#### Scenario: Adjust rankings from the tool ribbon
+- WHEN a manager opens the moves screen
+- THEN the visible header contains the navigation tools and independent Half-life and Rank by dropdowns. The screen omits the app wordmark and moves title. Half-life and nonempty category selections update the recommendations and persist across modes.
+
+#### Scenario: Choose a half-life on a phone
+- WHEN the manager chooses a half-life from the ribbon
+- THEN the active analysis and displayed half-life update in place. The picker closes after one selection and opens again only when the manager activates it.
+
+#### Scenario: Switch modes and return from a comparison
+- WHEN a manager switches to Trades, inspects a pair, and returns to Moves
+- THEN the Trades mode is selected with the same half-life and categories. Existing links to either mode and browser history SHALL select the corresponding mode.
+
+#### Scenario: Navigate directly to an analysis tool
+- WHEN a manager uses the main navigation
+- THEN the ribbon offers Moves, Compare Players, Player Rankings, Matchup Projector and Power Rankings in that order. The active ribbon item serves as the page title. The analysis starts below the ribbon and filters without a duplicate visible title or a secondary navigation row. The game-log date in the footer opens Data Manager.
+
+### Requirement: Rank players with a shared half-life
+Every analysis tool SHALL share one persisted Half-life setting, defaulting to 30 calendar days. The choices are 7, 15, 30, 45, 60 and 90 days. Player averages SHALL use every recorded appearance this season, weighted by 2 raised to the negative age in days divided by the half-life. Counting averages divide weighted totals by the sum of game weights. Shooting percentages divide weighted makes by weighted attempts.
+
+#### Scenario: Follow a ranked player
+- WHEN a manager changes Half-life and follows a player into Compare Players
+- THEN the ranking, proposal and comparison use the same weighted per-game categories and rating. A player with five season appearances stays eligible through an absence.
 
 #### Scenario: A manager punts turnovers
 - WHEN the manager deselects TO
 - THEN both player ranks and active category comparisons update across all analysis views.
 
 ### Requirement: Normalize category contributions
-The app SHALL display counting stats per game and shooting percentages from summed makes and attempts. Rankings SHALL average population z-scores across selected categories, reverse turnovers, and weight shooting by attempts. Zero-variance categories contribute zero.
+The app SHALL display counting stats per game and shooting percentages from summed makes and attempts. Player Rankings SHALL sum standardized category contributions from weighted per-game production through the end date, using the selected half-life. Use sample standard deviations, reverse turnovers, and measure shooting impact against an eight-average-player baseline. Categories with no dispersion contribute zero.
 
 #### Scenario: Shooting volume differs
 - WHEN two players shoot equally far above the pool percentage
-- THEN the player with more attempts per game earns a higher shooting contribution.
+- THEN the player with more weighted attempts per game earns a higher shooting contribution.
+
+#### Scenario: Use the fantasy player pool
+- WHEN a season snapshot includes ESPN fantasy player IDs
+- THEN the ranker uses only listed players with qualifying season history. Other NBA logs remain available to team analysis. Older imports use their recorded players as the comparison pool.
+
+#### Scenario: Compare with ESPN
+- WHEN the manager selects the ESPN eight-category preset and a half-life
+- THEN the ranker uses PTS, REB, AST, STL, BLK, 3PM, FG% and FT% with equal weight. Existing saved custom categories remain available.
 
 ### Requirement: Compare players and evaluate replacements
-The app SHALL show two distinct selectable players, each player's rank and games played, and the leader or tie for every selected category. Free-agent analysis SHALL rank available players against a selected roster player, showing the change in value and offering a detailed comparison. Players without games SHALL be excluded from rankings and shown as unavailable in a retained matchup.
+For each rated roster player, the app SHALL retain up to five eligible free agents with the largest positive projected per-game gains in the selected categories. A free agent can qualify for multiple outgoing players. The completed pairs SHALL be sorted by the incoming score minus the outgoing score, highest first, before batching. Each proposal is an independent alternative.
+
+#### Scenario: A brief absence or a category specialist
+- WHEN recent games are sparse or a manager targets a single category
+- THEN free-agent forecasts use every season appearance through the end date, with the selected half-life. A positive forecast gain qualifies. Missed games contribute no zeroes. Each player needs five season appearances. Players ranked in the first two rounds by half-life-weighted nine-category value or rostered in at least 95% of ESPN leagues when available are protected from drops.
+
+#### Scenario: Choose the forecast model
+- WHEN comparing free-agent forecast methods
+- THEN evaluate forward one-week per-appearance production using weekly historical cutoffs, tune on earlier seasons, and report the later holdout separately. Player Rankings and Free Agents share the resulting per-game forecast.
+
+#### Scenario: Multiple roster players have upgrades
+- WHEN the same free agent can improve two eligible roster spots
+- THEN both independent swaps can appear. An ineligible or tied free agent consumes none of a player’s five places. The cap applies across the entire list, including subsequent batches.
+
+#### Scenario: Scan a long list
+- WHEN many upgrades or balanced trades qualify
+- THEN the manager sees compact rows with both player names, an initial batch of 20, and can reveal further matches. Every free-agent row opens Compare Players directly. Trade rows expand to show the offer and comparison action. The same trade fairness rules apply to every batch.
+
+#### Scenario: Insufficient data or no upgrade
+- WHEN a player has fewer than five season appearances
+- THEN the player is excluded, and if no move qualifies the app explains why.
 
 #### Scenario: A manager evaluates a replacement
-- WHEN a manager opens a candidate from free-agent analysis
-- THEN the detailed matchup uses the selected roster player, candidate and existing filters.
+- WHEN a manager taps anywhere on a free-agent row or activates it by keyboard
+- THEN the detailed matchup uses the named roster player, free agent and existing filters, showing two values per category. The better comparable value SHALL have a subtle highlight, with lower values favored for turnovers. Ties and unavailable comparisons SHALL have no highlight. The table’s column headers SHALL contain the tappable player names with rank and rating on a single short line underneath. All nine categories and both player selectors SHALL fit in a standard portrait iPhone viewport without scrolling at default text size.
+
+#### Scenario: Understand a free-agent suggestion
+- WHEN the manager opens the free-agent methodology
+- THEN it explains the selected half-life, equal weighting of selected category ratings, transaction eligibility, choice of outgoing player and ordering by positive rating gain. Compare Players displays the weighted category averages behind that rating.
+
+#### Scenario: Read the app on a phone
+- WHEN a manager opens the app
+- THEN player identities are presented as text without portraits, the proposed moves are visible without choosing a drop, and half-life and category settings are available on demand.
+
+#### Scenario: Scan and inspect a proposal
+- WHEN a manager scans the list
+- THEN column labels and type emphasis distinguish the incoming player from the outgoing player. Expanding a trade row adds player context and a concise benefit for each affected team while keeping the names visible in place.
+
+### Requirement: Suggest mutually beneficial trades
+The app SHALL suggest one-for-one trades with a named opponent only when the manager gains selected-category fit and the partner gains fit in its league scoring categories and the players differ by at most 0.25 in half-life-weighted average nine-category z-score. When league simulations are available, offers SHALL improve the manager’s average win probability and be sorted by the manager’s average matchup win probability gain before batching. 
+
+#### Scenario: Prioritize a team weakness
+- WHEN evaluating either roster’s category fit
+- THEN below-average production receives double weight. Fit gain breaks simulated ties and orders offers without comparable projections.
+
+#### Scenario: Review a trade
+- WHEN a manager opens Trades
+- THEN each proposal names the outgoing and incoming players and explains how each team benefits, with access to the full player comparison.
+
+#### Scenario: No balanced offer
+- WHEN no named opponent offers a close-value pair that helps both teams
+- THEN the app explains the absence of a qualifying trade.
 
 ### Requirement: Use a personal league
-The app SHALL distinguish the manager's roster, other teams' players and free agents. It SHALL label starter assignments as examples and allow local editing or importing ownership for the league. Data views SHALL identify the stats source, season and snapshot date. The manager SHALL be able to replace dated game logs. Valid assignments and preferences persist in the browser.
+The app SHALL distinguish the manager's roster, other teams' players and free agents. It SHALL label starter assignments as examples and automatically import read-only ownership from the scheduled ESPN snapshot. Data views SHALL identify the stats source, season and snapshot date. The manager SHALL be able to replace dated game logs. Valid assignments and preferences persist in the browser.
 
 #### Scenario: Another team claims a player
-- WHEN the manager changes the player's status to rostered elsewhere
+- WHEN the next ESPN sync reports the player as rostered elsewhere
 - THEN the player no longer appears among free-agent candidates.
 
-### Requirement: Support optional static publication
-The app SHALL run from a static HTTP host, work on mobile and desktop, and include local launch and publication instructions.
-
-#### Scenario: Publish the static site
-- WHEN the dist folder is served on a static host
-- THEN the comparison, rankings and roster views run using the bundled snapshot.
-
 ### Requirement: Collect daily box scores on demand
-An optional Node collector SHALL fetch completed NBA regular-season box scores directly from public ESPN feeds, persist game IDs and player appearances in local SQLite, and export the same snapshot consumed by the static site. Repeated runs SHALL safely refresh existing games, resume across failures and fill missed days. An opt-in daily schedule SHALL be documented without assuming a browser session or private league access.
+An optional Node collector SHALL fetch completed NBA regular-season box scores directly from public ESPN feeds, persist game IDs and player appearances in local SQLite, and export the same snapshot consumed by the iOS app. Repeated runs SHALL safely refresh existing games, resume across failures and fill missed days. An opt-in daily schedule SHALL be documented without assuming a browser session or private league access.
 
 #### Scenario: A scheduled run was missed
 - WHEN the collector next runs with the same database
-- THEN it checks the missing dates before advancing its cursor and exports the updated season for the website.
+- THEN it checks the missing dates before advancing its cursor and exports the updated season for the iOS app.
 
 ### Requirement: Keep generated data outside version control
-The repository SHALL ignore the runtime database, its backup files, and generated dashboard snapshots. Fresh checkouts SHALL document how to generate snapshots locally before serving the site.
+The repository SHALL ignore the runtime database, its backup files, and generated app snapshots. Fresh checkouts SHALL document how to generate snapshots locally before building the app.
 
 #### Scenario: Refresh and back up the database
 - WHEN a manager runs a sync and makes a backup under storage

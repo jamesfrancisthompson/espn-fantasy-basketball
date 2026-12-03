@@ -14,7 +14,7 @@ def test_plot_expected_matchup_bar_returns_figure() -> None:
 
     Result:
         A Figure object is created without raising any errors, and the
-        object is suitable for rendering in a Streamlit application.
+        object is suitable for rendering by Matplotlib.
     """
     team_a_expected: Dict[str, float] = {
         "PTS": 400.0,

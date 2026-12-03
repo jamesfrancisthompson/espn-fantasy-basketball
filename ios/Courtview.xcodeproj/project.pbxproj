@@ -1,0 +1,62 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		C00000000000000000000001 /* Project */ = {
+			isa = PBXProject;
+			attributes = { LastUpgradeCheck = 1600; };
+			buildConfigurationList = C0000000000000000000000A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			knownRegions = (en, Base);
+			mainGroup = C00000000000000000000002;
+			productRefGroup = C00000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (C00000000000000000000004);
+		};
+		C00000000000000000000002 = { isa = PBXGroup; children = (C00000000000000000000005, C00000000000000000000016, C00000000000000000000003); sourceTree = "<group>"; };
+		C00000000000000000000003 /* Products */ = { isa = PBXGroup; children = (C00000000000000000000006); name = Products; sourceTree = "<group>"; };
+		C00000000000000000000004 /* Courtview */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0000000000000000000000B;
+			buildPhases = (C0000000000000000000000C, C0000000000000000000000D, C0000000000000000000000E);
+			buildRules = ();
+			dependencies = ();
+			name = Courtview;
+			productName = Courtview;
+			productReference = C00000000000000000000006;
+			productType = "com.apple.product-type.application";
+		};
+		C00000000000000000000005 = { isa = PBXGroup; children = (C00000000000000000000007, C00000000000000000000008); path = Courtview; sourceTree = "<group>"; };
+		C00000000000000000000006 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = Courtview.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C00000000000000000000007 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourtviewApp.swift; sourceTree = "<group>"; };
+		C00000000000000000000008 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C0000000000000000000000A = { isa = XCConfigurationList; buildConfigurations = (C00000000000000000000010, C00000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		C0000000000000000000000B = { isa = XCConfigurationList; buildConfigurations = (C00000000000000000000012, C00000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		C0000000000000000000000C = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000014); runOnlyForDeploymentPostprocessing = 0; };
+		C0000000000000000000000D = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (C00000000000000000000015); runOnlyForDeploymentPostprocessing = 0; };
+		C0000000000000000000000E /* Package iOS interface */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(SRCROOT)/../package.json", "$(SRCROOT)/../dist", "$(SRCROOT)/Courtview/Interface.html", "$(SRCROOT)/../scripts/package-ios.mjs");
+			name = "Package iOS interface";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/interface.html");
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nexec \"${NODE_BINARY:-node}\" \"$SRCROOT/../scripts/package-ios.mjs\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
+		C00000000000000000000010 = { isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+		C00000000000000000000011 = { isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; }; };
+		C00000000000000000000012 = { isa = XCBuildConfiguration; name = Debug; baseConfigurationReference = C00000000000000000000016; buildSettings = {}; };
+		C00000000000000000000013 = { isa = XCBuildConfiguration; name = Release; baseConfigurationReference = C00000000000000000000016; buildSettings = {}; };
+		C00000000000000000000014 = { isa = PBXBuildFile; fileRef = C00000000000000000000007; };
+		C00000000000000000000015 = { isa = PBXBuildFile; fileRef = C00000000000000000000008; };
+		C00000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Courtview.xcconfig; sourceTree = SOURCE_ROOT; };
+	};
+	rootObject = C00000000000000000000001;
+}

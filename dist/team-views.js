@@ -1,10 +1,12 @@
 import { categories, dateShift, winner } from "./model.js";
 import {
   monday,
+  defaultMatchWeek,
   teamStandings,
   projectTeam,
   usableSchedule,
 } from "./league.js";
+import { simulateMatchup } from "./matchup-simulation.js";
 import { dateText, esc, statText } from "./format.js";
 
 function option(value, label, current) {
@@ -27,58 +29,26 @@ function leagueNotice(state) {
   ).length;
   const notices = [];
   if (state.example) notices.push("Example league assignments.");
-  if (unassigned)
+  if (unassigned && state.example)
     notices.push(
       unassigned + " players are rostered by an unspecified opponent.",
     );
   return notices.length
     ? '<div class="league-notice"><span>' +
         notices.join(" ") +
-        '</span><button data-page="roster">Edit league roster</button></div>'
+        '</span></div>'
     : "";
 }
+const standingsPercent = value => value == null ? "—" : (100 * value).toFixed(1) + "%";
+
 export function standingsView(state, rosters, byId) {
   const cats = chooseCategories(state);
-  const sort = state.cats.includes(state.teamSort)
-    ? state.teamSort
-    : state.cats[0];
+  const sort = state.cats.includes(state.teamSort) ? state.teamSort : "overall";
+  const sortRank = (team) =>
+    (sort === "overall" ? team.powerRank : team.ranks[sort]) ?? Infinity;
   const table = teamStandings(rosters, byId, state.cats).sort(
-    (a, b) =>
-      (a.ranks[sort] ?? Infinity) - (b.ranks[sort] ?? Infinity) ||
-      a.name.localeCompare(b.name),
+    (a, b) => sortRank(a) - sortRank(b) || a.name.localeCompare(b.name),
   );
-  const mine = table.find((t) => t.id === "mine");
-  const ranked = cats
-    .filter(([key]) => mine.ranks[key])
-    .sort(([a], [b]) => mine.ranks[a] - mine.ranks[b]);
-  const best = ranked[0],
-    lowest = ranked.at(-1);
-  function insight(label, entry) {
-    const tied = ranked.filter(([k]) => mine.ranks[k] === mine.ranks[entry[0]]);
-    return (
-      "<div><small>" +
-      label +
-      "</small><strong>" +
-      tied.map((c) => c[1]).join(" · ") +
-      "</strong><span>Rank #" +
-      mine.ranks[entry[0]] +
-      "</span></div>"
-    );
-  }
-  const summary = best
-    ? '<section class="rank-summary"><div><small>Your team</small><h2>' +
-      esc(mine.name) +
-      "</h2><span>" +
-      mine.players.length +
-      " rostered · " +
-      mine.gp +
-      " player-games</span></div>" +
-      insight("Highest ranked", best) +
-      (mine.ranks[lowest[0]] !== mine.ranks[best[0]]
-        ? insight("Lowest ranked", lowest)
-        : "") +
-      "</section>"
-    : "";
   const head = cats
     .map(
       ([k, abbr, name]) =>
@@ -90,11 +60,13 @@ export function standingsView(state, rosters, byId) {
       (team) =>
         '<tr class="' +
         (team.id === "mine" ? "mine-row" : "") +
-        '"><th scope="row">' +
+        '"><td>' +
+        (team.powerRank ? "#" + team.powerRank : "—") +
+        '</td><th scope="row">' +
         esc(team.name) +
-        "<small>" +
-        team.gp +
-        " player-games</small></th>" +
+        "</th><td>" +
+        standingsPercent(team.scores.overall) +
+        "</td>" +
         cats
           .map(([k]) => {
             const r = team.ranks[k];
@@ -106,7 +78,7 @@ export function standingsView(state, rosters, byId) {
                   '">#' +
                   r +
                   "</b><small>" +
-                  statText(team.stats[k], k, ["fg", "ft"].includes(k) ? 1 : 0) +
+                  standingsPercent(team.scores[k]) +
                   "</small>"
                 : "—") +
               "</td>"
@@ -118,14 +90,10 @@ export function standingsView(state, rosters, byId) {
     .join("");
   return (
     leagueNotice(state) +
-    summary +
-    '<section class="panel team-panel"><div class="panel-head"><div><h2>Category standings</h2><p>' +
-    dateText(dateShift(state.end, 1 - state.days)) +
-    " – " +
-    dateText(state.end, true) +
-    ' · Current roster totals</p></div><label>Sort by <select id="team-sort">' +
+    '<section class="panel team-panel power-panel"><div class="panel-head"><p>1,000 simulated weeks · 3 starts per player · ties count half</p><label>Sort by <select id="team-sort">' +
+    option("overall", "Overall strength", sort) +
     cats.map(([k, l]) => option(k, l, sort)).join("") +
-    '</select></label></div><div class="scroll-table"><table class="standings-table"><thead><tr><th>Fantasy team</th>' +
+    '</select></label></div><div class="scroll-table"><table class="standings-table" aria-label="Category standings"><thead><tr><th>Overall</th><th>Fantasy team</th><th title="Average matchup result against every eligible opponent">Matchup score</th>' +
     head +
     "</tr></thead><tbody>" +
     body +
@@ -148,7 +116,7 @@ function lineups(a, b) {
                 '<label><input type="checkbox" data-project-player="' +
                 esc(d.player.id) +
                 '" ' +
-                (d.issue === "No recent games"
+                (d.issue === "No season games"
                   ? "disabled"
                   : d.excluded
                     ? ""
@@ -182,6 +150,42 @@ export function projectionWeeks(schedule) {
   }
   return weeks;
 }
+function probability(count, trials) {
+  return Number(((100 * count) / trials).toFixed(1)) + "%";
+}
+
+function simulationSummary(a, b, simulation, halfLife) {
+  const { outcomes, trials, scorelines } = simulation;
+  const pct = (count) => probability(count, trials);
+  const teamChance = (
+    team,
+    side,
+  ) => `<div class="team-score"><small>${esc(team.name)}</small>
+    <strong>${pct(outcomes[side])}</strong><span>win chance</span>
+    <small>${team.played} played · ${team.remaining} left</small></div>`;
+  const modal = scorelines[0];
+  const modeText =
+    modal.na && !modal.a && !modal.b && !modal.tie
+      ? "No comparable categories"
+      : `${modal.a}–${modal.b}–${modal.tie}${modal.na ? " · " + modal.na + " unavailable" : ""}`;
+  const outcomesWithMissing = scorelines.some((score) => score.na > 0);
+  const rows = scorelines
+    .map(
+      (score) => `<tr><th scope="row">${score.a}–${score.b}–${score.tie}</th>
+    ${outcomesWithMissing ? "<td>" + score.na + "</td>" : ""}<td>${score.count}</td><td>${pct(score.count)}</td></tr>`,
+    )
+    .join("");
+  return `<section class="match-odds" aria-label="Projected result">
+    <div class="projection-score">${teamChance(a, "a")}<div class="team-score"><small>Matchup tie</small>
+    <strong>${pct(outcomes.tie)}</strong>${outcomes.na ? "<small>" + pct(outcomes.na) + " no result</small>" : ""}</div>
+    ${teamChance(b, "b")}</div>
+    <p><b>Most frequent score</b> ${modeText} · ${pct(modal.count)}<small>Category wins–losses–ties for ${esc(a.name)}</small></p>
+    <details class="scorelines"><summary>Scoreline probabilities · ${trials.toLocaleString("en-US")} simulations</summary>
+    <p class="model-note">Each remaining game gets a new stat line from distributions fitted to season games with a ${halfLife}-day half-life. Points, makes and attempts are modeled together.</p>
+    <div class="scroll-table"><table><thead><tr><th>Score</th>${outcomesWithMissing ? "<th>Unavailable</th>" : ""}<th>Trials</th><th>Chance</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </details></section>`;
+}
+
 export function projectorView(state, rosters, byId, schedule, season) {
   let header = leagueNotice(state);
   const unavailable = (msg) =>
@@ -191,24 +195,20 @@ export function projectorView(state, rosters, byId, schedule, season) {
       "No NBA schedule is available for this season. Refresh the matching schedule to project a week.",
     );
   const weeks = projectionWeeks(schedule),
-    preferred = monday(dateShift(state.end, 1));
-  const week = weeks.includes(state.matchWeek)
-    ? state.matchWeek
-    : (weeks.find((w) => w >= preferred) ?? weeks.at(-1));
-  if (!week)
+    preferred = defaultMatchWeek(state);
+  if (!weeks.length)
     return unavailable("No complete scoring week is covered by this schedule.");
+  const week = weeks.includes(state.matchWeek) ? state.matchWeek : preferred;
   const finish = dateShift(week, 6);
-  const left = rosters.find((t) => t.id === state.matchA) ?? rosters[0];
+  const pair = state.matchPairs[week];
+  const left = rosters.find((t) => t.id === (pair?.a ?? "mine")) ?? rosters[0];
   const right =
-    rosters.find((t) => t.id === state.matchB && t !== left) ??
-    rosters.find((t) => t !== left);
+    rosters.find((t) => t.id === pair?.b && t !== left) ??
+    (state.example ? rosters.find((t) => t !== left) : null);
   const teamSelect = (id, selected) =>
-    '<select id="' +
-    id +
-    '">' +
-    rosters.map((t) => option(t.id, t.name, selected)).join("") +
-    "</select>";
-  if (!right)
+    `<select id="${id}" data-previous="${esc(selected)}">${id === "match-b" ? option("", "Choose opponent", selected) : ""}
+    ${rosters.map((t) => option(t.id, t.name, selected)).join("")}</select>`;
+  if (rosters.length < 2)
     return unavailable(
       'Add an opponent under <button class="link-button" data-action="teams">Manage teams</button>, then assign players in League Roster.',
     );
@@ -216,21 +216,38 @@ export function projectorView(state, rosters, byId, schedule, season) {
     '<section class="panel projection-controls"><label>First team' +
     teamSelect("match-a", left.id) +
     "</label><label>Opponent" +
-    teamSelect("match-b", right.id) +
+    teamSelect("match-b", right?.id ?? "") +
     '</label><label>Scoring week<select id="match-week">' +
+    option(
+      preferred,
+      (state.latest ? "Current week · " : "Analysis week · ") +
+        dateText(preferred) +
+        " – " +
+        dateText(dateShift(preferred, 6), true),
+      week,
+    ) +
     weeks
+      .filter((w) => w !== preferred)
       .map((w) =>
         option(w, dateText(w) + " – " + dateText(dateShift(w, 6), true), week),
       )
       .join("") +
     "</select></label></section>";
+  if (!weeks.includes(week))
+    return unavailable(
+      "The NBA schedule does not cover this scoring week. Choose a covered week or refresh the schedule.",
+    );
+  if (!right)
+    return unavailable(
+      "Choose your fantasy opponent for this week to see the projected score.",
+    );
   if (schedule.incompleteWeeks?.includes(week) && finish > state.end)
     return unavailable(
       "NBA matchups are still to be determined for this week. Choose another week or refresh the schedule after fixtures are confirmed.",
     );
   if (!left.players.length || !right.players.length)
     return unavailable(
-      'Both teams need a roster. <button class="link-button" data-page="roster">Assign players</button> to see their projection.',
+      'Both teams need imported players to project their matchup.',
     );
   const excluded = state.lineups?.[week] ?? [];
   const [a, b] = [left, right].map((t) =>
@@ -249,55 +266,66 @@ export function projectorView(state, rosters, byId, schedule, season) {
       : wins.a === wins.b
         ? "Even matchup"
         : esc((wins.a > wins.b ? a : b).name) + " leads";
-  const summary =
-    '<section class="projection-score"><div class="team-score side-a"><small>First team</small><h2>' +
-    esc(a.name) +
-    "</h2><p>" +
-    a.played +
-    " played · " +
-    a.remaining +
-    ' projected games</p></div><div class="score-center"><small>' +
-    stage +
-    "</small><strong>" +
-    (missing.length || wins.na === cats.length
-      ? "—"
-      : wins.a + " – " + wins.b) +
-    "</strong><span>" +
-    caption +
-    '</span></div><div class="team-score side-b"><small>Opponent</small><h2>' +
-    esc(b.name) +
-    "</h2><p>" +
-    b.played +
-    " played · " +
-    b.remaining +
-    " projected games</p></div></section>";
+  const simulation = past ? null : simulateMatchup(a, b, state.cats);
+  const summary = simulation
+    ? simulationSummary(a, b, simulation, state.halfLife)
+    : '<section class="projection-score"><div class="team-score side-a"><small>First team</small><h2>' +
+      esc(a.name) +
+      "</h2><p>" +
+      a.played +
+      " played · " +
+      a.remaining +
+      ' projected games</p></div><div class="score-center"><small>' +
+      stage +
+      "</small><strong>" +
+      (missing.length || wins.na === cats.length
+        ? "—"
+        : wins.a + " – " + wins.b) +
+      "</strong><span>" +
+      caption +
+      '</span></div><div class="team-score side-b"><small>Opponent</small><h2>' +
+      esc(b.name) +
+      "</h2><p>" +
+      b.played +
+      " played · " +
+      b.remaining +
+      " projected games</p></div></section>";
   const issues = missing.length
     ? '<p class="sample-note">Missing projection inputs for ' +
       esc(missing.join(", ")) +
-      ". Adjust availability below or choose a longer lookback.</p>"
+      ". Review player availability below.</p>"
     : "";
   const unrated = [...a.unrated, ...b.unrated];
   const coverage = unrated.length
-    ? '<p class="model-note coverage-note">No games in the selected lookback for ' +
+    ? '<p class="model-note coverage-note">No season games for ' +
       esc(unrated.join(", ")) +
-      ". Their remaining games are excluded. Choose a longer lookback to include them.</p>"
+      ". Their remaining games are excluded.</p>"
     : "";
+  const projectedA = simulation?.expected.a ?? a;
+  const projectedB = simulation?.expected.b ?? b;
   const tr = cats
     .map(([k, label, name]) => {
-      const w = winner(a, b, k);
+      const w = winner(projectedA, projectedB, k);
+      const categoryOdds = simulation?.categories[k];
       let digits = past && !["fg", "ft"].includes(k) ? 0 : 1;
       while (
         (w === "a" || w === "b") &&
         digits < 6 &&
-        statText(a.stats[k], k, digits) === statText(b.stats[k], k, digits)
+        statText(projectedA.stats[k], k, digits) ===
+          statText(projectedB.stats[k], k, digits)
       )
         digits++;
       const stat = (t, side) =>
         '<td><b class="' +
         (w === side ? "winner-" + side : "") +
         '">' +
-        statText(t.stats[k], k, digits) +
+        statText((simulation?.expected[side] ?? t).stats[k], k, digits) +
         "</b>" +
+        (categoryOdds
+          ? "<small>" +
+            probability(categoryOdds[side], simulation.trials) +
+            " win</small>"
+          : "") +
         (!past && week <= state.end
           ? "<small>" +
             statText(t.actual[k], k, ["fg", "ft"].includes(k) ? 1 : 0) +
@@ -312,15 +340,25 @@ export function projectorView(state, rosters, byId, schedule, season) {
         "</small></th>" +
         stat(a, "a") +
         stat(b, "b") +
-        '<td><span class="edge-pill ' +
-        w +
-        '">' +
-        (w === "tie"
-          ? "Tie"
-          : w === "na"
-            ? "—"
-            : esc((w === "a" ? a : b).name)) +
-        "</span></td></tr>"
+        (categoryOdds
+          ? "<td>" +
+            probability(categoryOdds.tie, simulation.trials) +
+            (categoryOdds.na
+              ? "<small>" +
+                probability(categoryOdds.na, simulation.trials) +
+                " unavailable</small>"
+              : "") +
+            "</td>"
+          : '<td><span class="edge-pill ' +
+            w +
+            '">' +
+            (w === "tie"
+              ? "Tie"
+              : w === "na"
+                ? "—"
+                : esc((w === "a" ? a : b).name)) +
+            "</span></td>") +
+        "</tr>"
       );
     })
     .join("");
@@ -330,26 +368,28 @@ export function projectorView(state, rosters, byId, schedule, season) {
     issues +
     coverage +
     '<section class="panel team-panel"><div class="panel-head"><div><h2>Weekly category totals</h2><p>' +
-    (past
-      ? "Recorded games for current rosters"
-      : week > state.end
-        ? "Projected from scheduled games and the selected " +
-          state.days +
-          "-day averages"
-        : "Recorded through " +
-          dateText(state.end) +
-          " plus remaining scheduled games") +
+    (simulation
+      ? "Expected totals and simulated chances for each category. Stats through " +
+        dateText(state.end)
+      : past
+        ? "Recorded games for current rosters"
+        : week > state.end
+          ? "Projected from scheduled games and the selected " +
+            state.halfLife +
+            "-day half-life"
+          : "Recorded through " +
+            dateText(state.end) +
+            " plus remaining scheduled games") +
     '</p></div></div><div class="scroll-table"><table class="projection-table"><thead><tr><th>Category</th><th>' +
     esc(a.name) +
     "</th><th>" +
     esc(b.name) +
-    "</th><th>Edge</th></tr></thead><tbody>" +
+    "</th><th>" +
+    (simulation ? "Tie chance" : "Edge") +
+    "</th></tr></thead><tbody>" +
     tr +
     '</tbody></table></div><p class="model-note">' +
-    wins.tie +
-    " tied · " +
-    wins.na +
-    " unavailable. " +
+    (past ? wins.tie + " tied · " + wins.na + " unavailable. " : "") +
     (past
       ? "Uses today’s roster assignments."
       : "Assumes every included player starts every remaining NBA game. Injuries and lineup limits require manual adjustments.") +

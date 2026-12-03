@@ -1,6 +1,6 @@
 # NBA box scores
 
-Generate season snapshots locally from ESPN box scores and schedules published by SportsDataverse. The collector writes its database to `storage/` and the dashboard snapshots to `dist/data/`. Both directories are ignored by Git. [Box scores](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_player_boxscores) · [Schedules](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_schedules)
+Generate season snapshots locally from ESPN box scores and schedules published by SportsDataverse. The collector writes its database to `storage/` and the iOS snapshots to `dist/data/`. Both directories are ignored by Git. [Box scores](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_player_boxscores) · [Schedules](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_schedules)
 
 ## Refresh the snapshot
 
@@ -10,11 +10,13 @@ From the project directory, run the following with Node.js 20 or newer. Use the 
 node scripts/refresh-data.mjs 2027
 ```
 
-The command checks dates, duplicate appearances, category values, shooting totals and two-team coverage before replacing `dist/data/season.json`. Republish `dist/` to update a hosted copy. If the schedule and box-score releases are temporarily out of sync, retry after the next upstream update.
+The command checks dates, duplicate appearances, category values, shooting totals and two-team coverage before replacing `dist/data/season.json`. Refresh the JSON pair for the iOS data feed. If the schedule and box-score releases are temporarily out of sync, retry after the next upstream update.
 
 ## Data format
 
-Players use stable ESPN IDs and the team and position from their most recent appearance. Season totals exclude postseason, All-Star and NBA Cup championship games. Player records omit DNPs and blank-minute entries with no recorded statistics. Each game stores counts in the following order, preserving makes and attempts for calculating shooting percentages across any window.
+Both collectors fetch the season’s public ESPN Fantasy player pool and apply available fantasy box-score corrections to matching completed appearances before publishing. Projected player ranks require five season appearances through the latest snapshot, using the listed fantasy pool. Imports without fantasy pool metadata use their supplied players.
+
+Players use stable ESPN IDs and the team and position from their most recent appearance. Season totals exclude postseason, All-Star and NBA Cup championship games. Player records omit DNPs and blank-minute entries with no recorded statistics. Each game stores counts in the following order, preserving makes and attempts for calculating percentages from half-life-weighted makes and attempts.
 
 ```text
 date, points, rebounds, assists, steals, blocks, threes made,
@@ -25,7 +27,7 @@ field goals made, field goals attempted, free throws made, free throws attempted
 
 `scripts/sync-espn.mjs` uses ESPN's public NBA scoreboard for each game day and the game summary for each completed regular-season event. Team scoring totals are checked before committing a date. Postponed games are picked up on their rescheduled day. A failed run exits nonzero and the next run revisits the last committed dates. These public endpoints can change. [Scoreboard](https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261130) · [Game summary](https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=401910061)
 
-The season archive command above supports bulk historical imports. A new SQLite database seeds from a matching website snapshot. An existing database remains authoritative for later daily exports. To reconstruct a season after older corrections, run the bulk import, then point the collector at a new database with `--database`. Daily collection requires Node.js 24 or newer.
+The season archive command above supports bulk historical imports. A new SQLite database seeds from a matching app snapshot. An existing database remains authoritative for later daily exports. To reconstruct a season after older corrections, run the bulk import, then point the collector at a new database with `--database`. Daily collection requires Node.js 24 or newer.
 
 ## Images
 
