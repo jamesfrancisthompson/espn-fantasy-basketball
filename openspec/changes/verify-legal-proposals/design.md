@@ -1,0 +1,1 @@
+Use action-specific locks from the roster and player pool. During slot matching, reserve the current slot of each lineup-locked incumbent before assigning flexible players. Apply the same roster check to both sides of a trade. Reuse the partner category already computed by trade ranking when rendering scheduled and interactive proposals.

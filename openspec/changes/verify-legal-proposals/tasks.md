@@ -1,0 +1,3 @@
+- [x] Verify legal replacements, two-sided trades and locked-slot rejection.
+- [x] Show the partner's concrete category benefit for each listed trade.
+- [ ] Verify the collector, packaged app, specs and public history.

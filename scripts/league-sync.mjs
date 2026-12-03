@@ -189,6 +189,15 @@ export function buildProposals(
     limit > 0 && acquisitions.matchupLimitPerScoringPeriod
       ? Math.round(limit * periodDays)
       : limit;
+  function locked(id, field) {
+    return entries.get(id)?.playerPoolEntry[field] || pool.get(id)?.[field];
+  }
+  function eligibleSlots(id) {
+    const rosterSlots = entries.get(id)?.playerPoolEntry.player.eligibleSlots;
+    const poolSlots = pool.get(id)?.player.eligibleSlots;
+    if (rosterSlots && poolSlots) return rosterSlots.filter(slot => poolSlots.includes(slot));
+    return rosterSlots ?? poolSlots ?? [];
+  }
   function fits(team, outgoing, incoming) {
     const inPlayer =
       pool.get(incoming)?.player ??
@@ -215,13 +224,15 @@ export function buildProposals(
       ).length >= cap
     )
       return false;
-    if (!inPlayer.eligibleSlots?.length) return false;
-    if (inPlayer.eligibleSlots.includes(row.lineupSlotId)) return true;
+    const slots = eligibleSlots(incoming);
+    if (!slots.length) return false;
+    if (slots.includes(row.lineupSlotId)) return true;
     const candidates = [
-      ...remaining.map((r) => ({
-        eligible: r.playerPoolEntry.player.eligibleSlots ?? [],
-      })),
-      { eligible: inPlayer.eligibleSlots },
+      ...remaining.map(r => {
+        const id = String(r.playerId);
+        return { eligible: locked(id, "lineupLocked") ? [r.lineupSlotId] : eligibleSlots(id) };
+      }),
+      { eligible: slots },
     ];
     return (
       assignSlots(candidates, roster.lineupSlotCounts, true).length ===
@@ -243,8 +254,9 @@ export function buildProposals(
     const outgoing = String(entry.playerId),
       player = entry.playerPoolEntry;
     const droppable =
-      !player.rosterLocked &&
-      (!roster.isUsingUndroppableList || player.player.droppable !== false);
+      !locked(outgoing, "rosterLocked") &&
+      (!roster.isUsingUndroppableList ||
+        (player.player.droppable !== false && pool.get(outgoing)?.player.droppable !== false));
     const eligible = [];
     for (const incoming of eligibility) {
       const status = owner(incoming);
@@ -260,8 +272,8 @@ export function buildProposals(
         const other = teams.get(owners.get(incoming));
         if (
           canTrade(other) &&
-          !player.tradeLocked &&
-          !entries.get(incoming).playerPoolEntry.tradeLocked &&
+          !locked(outgoing, "tradeLocked") &&
+          !locked(incoming, "tradeLocked") &&
           fits(mine, outgoing, incoming) &&
           fits(other, incoming, outgoing)
         )
