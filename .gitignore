@@ -28,3 +28,7 @@ DerivedData/
 # Private league settings and generated personal feeds
 league.env
 /private/
+
+# Generated device bundle and local interface captures
+/Courtview-iPhone.zip
+/Courtview-*.png
