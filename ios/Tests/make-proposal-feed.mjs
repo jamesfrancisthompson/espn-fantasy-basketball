@@ -33,6 +33,7 @@ for (const [i, team] of teams.entries()) {
   Object.assign(entry, { onTeamId: team.id, status: "ONTEAM", rosterLocked: false });
   team.roster.entries.push({ playerId: entry.id, lineupSlotId: 12, playerPoolEntry: entry });
 }
+league.settings.rosterSettings.lineupSlotCounts[11] = 2;
 league.settings.scoringSettings.scoringItems = [{ statId: 6 }, { statId: 3 }];
 const run = await analyze({
   dataDir, privateDir: outputDir, now: new Date("2026-12-02T12:00:00Z"),
@@ -44,6 +45,7 @@ const run = await analyze({
   },
 });
 const { freeAgents, trades } = run.proposals;
-assert.deepEqual(freeAgents.map(move => move.incomingId), ["3", "3"]);
+assert.deepEqual(freeAgents.map(m => [m.outgoingId, m.incomingId]), [["4", "3"], ["1", "3"]]);
+assert.ok(freeAgents[0].impact.averageGain > freeAgents[1].impact.averageGain);
 assert.ok(trades.length && trades.every(move => move.opponentCategory === "ast"));
 copyFileSync(run.seasonPath, join(outputDir, "proposals.json"));

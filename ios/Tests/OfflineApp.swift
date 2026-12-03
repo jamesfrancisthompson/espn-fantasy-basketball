@@ -252,6 +252,17 @@ struct OfflineApp {
                         document.querySelector('nav > button').click();
                     }
                 }
+                const activeHalfLife = document.querySelector('#half-life');
+                activeHalfLife.value = '15';
+                activeHalfLife.dispatchEvent(new Event('change', {bubbles:true}));
+                const firstTrade = document.querySelector('.move button');
+                if (firstTrade) {
+                    const label = firstTrade.getAttribute('aria-label');
+                    firstTrade.click();
+                    const partner = [...document.querySelectorAll('.move-detail dt')].find(el => el.textContent.endsWith(' gets'));
+                    if (!partner || !label.includes(partner.textContent + ' ' + partner.nextElementSibling.textContent.slice(0, -1)))
+                        throw Error('Recalculated trade and comparison disagree on the partner benefit');
+                }
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
