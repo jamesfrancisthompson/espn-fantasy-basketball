@@ -14,3 +14,7 @@ A synced league SHALL show the configured team’s opponent, scoring period, lea
 #### Scenario: Official data is incomplete
 - WHEN a required current total or settled category decision is missing
 - THEN identify unavailable data without substituting current-roster box scores or inferring a final category winner.
+
+#### Scenario: Select the official pairing in the week picker
+- WHEN the manager explores a synced scoring week and selects their ESPN matchup
+- THEN default the opponent to the scheduled team and display the official scoreboard for that period. An alternative pairing remains available for a hypothetical projection.

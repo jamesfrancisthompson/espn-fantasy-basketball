@@ -261,6 +261,15 @@ struct OfflineApp {
                     });
                 }
                 document.querySelector('[data-action=toggle-matchup]').click();
+                const previous = expectedLeague.scoreboards?.find(board => board.final && board.dates);
+                if (previous) {
+                    const weekPicker = document.querySelector('#match-week');
+                    weekPicker.value = previous.dates.start;
+                    weekPicker.dispatchEvent(new Event('change', {bubbles:true}));
+                    if (document.querySelector('#match-b').value !== 'team-' + previous.opponent ||
+                        !document.querySelector('main').innerText.includes('Final · ' + previous.dates.start))
+                        throw Error('Week picker did not load the official final');
+                }
                 document.querySelector('[data-action=toggle-matchup]').click();
                 document.querySelector('[data-page=teams]').click();
                 if (!document.querySelector('.standings-table .mine-row')) throw Error('Synced league standings');

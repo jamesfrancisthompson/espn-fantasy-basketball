@@ -595,7 +595,7 @@ function pageContent() {
   return page === "teams"
     ? standingsView(state, rosters, byId) + powerRankingTestView(data.scheduledLeague?.report.powerRankingTest)
     : (data.scheduledLeague ? '<button class="link-button" data-action="toggle-matchup">Current ESPN matchup</button>' : "") +
-        projectorView(state, rosters, byId, schedule, data.season);
+        projectorView(state, rosters, byId, schedule, data.season, data.scheduledLeague?.report);
 }
 function renderAnalysis() {
   rankings();

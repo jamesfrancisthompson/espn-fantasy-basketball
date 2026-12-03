@@ -6,6 +6,7 @@ import {
   projectTeam,
   usableSchedule,
 } from "./league.js";
+import { scheduledMatchup, scoreboardsView } from "./scheduled-matchup.js";
 import { simulateMatchup } from "./matchup-simulation.js";
 import { dateText, esc, statText } from "./format.js";
 
@@ -186,7 +187,7 @@ function simulationSummary(a, b, simulation, halfLife) {
     </details></section>`;
 }
 
-export function projectorView(state, rosters, byId, schedule, season) {
+export function projectorView(state, rosters, byId, schedule, season, report) {
   let header = leagueNotice(state);
   const unavailable = (msg) =>
     header + '<section class="panel empty">' + msg + "</section>";
@@ -202,8 +203,11 @@ export function projectorView(state, rosters, byId, schedule, season) {
   const finish = dateShift(week, 6);
   const pair = state.matchPairs[week];
   const left = rosters.find((t) => t.id === (pair?.a ?? "mine")) ?? rosters[0];
+  const board = report?.scoreboards?.find(b => b.dates && b.dates.start <= week && week <= b.dates.end);
+  const opponentId = board && "team-" + board.opponent;
+  const defaultOpponent = left.id === "mine" ? opponentId : left.id === opponentId ? "mine" : null;
   const right =
-    rosters.find((t) => t.id === pair?.b && t !== left) ??
+    rosters.find((t) => t.id === (pair?.b ?? defaultOpponent) && t !== left) ??
     (state.example ? rosters.find((t) => t !== left) : null);
   const teamSelect = (id, selected) =>
     `<select id="${id}" data-previous="${esc(selected)}">${id === "match-b" ? option("", "Choose opponent", selected) : ""}
@@ -241,6 +245,10 @@ export function projectorView(state, rosters, byId, schedule, season) {
     return unavailable(
       "Choose your fantasy opponent for this week to see the projected score.",
     );
+  if (board && right.id === defaultOpponent) {
+    const selected = { ...report, scoreboards: [board] };
+    return header + (board.final ? scoreboardsView(selected, true) : scheduledMatchup(selected, state.halfLife));
+  }
   if (schedule.incompleteWeeks?.includes(week) && finish > state.end)
     return unavailable(
       "NBA matchups are still to be determined for this week. Choose another week or refresh the schedule after fixtures are confirmed.",

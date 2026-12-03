@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { analyze } from "../scripts/scheduled-analysis.mjs";
 import { assignSlots, statId } from "../scripts/league-forecasts.mjs";
 import { replay } from "../scripts/league-backtest.mjs";
+import { projectorView } from "../dist/team-views.js";
 import { scheduledMatchup } from "../dist/scheduled-matchup.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
 
@@ -224,6 +225,13 @@ test("official scores survive a midweek trade, a benched lineup and a settled aw
   const view = scheduledMatchup(settled, 30);
   assert.match(view, /Final · 2026-11-30 through 2026-12-06 · vs. Club &lt;2&gt; · Tie/);
   assert.match(view, /<td>Win<\/td>/);
+  const calendar = JSON.parse(readFileSync(join(dirname(live.seasonPath), "schedule.json")));
+  const state = { ownership: {}, cats: ["tov"], end: "2026-12-09", matchWeek: board.dates.start, matchPairs: {} };
+  const rosters = [{ id: "mine", name: "Manager", players: [] }, { id: "team-2", name: "Opponent", players: [] }];
+  const history = projectorView(state, rosters, new Map(), calendar, calendar.season, settled);
+  assert.match(history, /value="team-2" selected/);
+  assert.match(history, /<details open><summary>Final/);
+  assert.match(history, /43.3% \(13\/30\)/);
   delete scores[statId.fg].result;
   const correction = report(await run("2026-12-09"));
   assert.equal(correction.scoreboards[0].categories.at(-1).result, null);

@@ -74,7 +74,7 @@ function recordedText(score, key) {
   return statText(score.value, key) + " (" + fraction + ")";
 }
 
-function scoreboardsView({ scoreboards = [], names, team }) {
+export function scoreboardsView({ scoreboards = [], names, team }, expand = false) {
   if (!scoreboards.length) return "";
   const boards = scoreboards.map(board => {
     const heading = (board.final ? "Final" : "Current") + " · " +
@@ -87,7 +87,7 @@ function scoreboardsView({ scoreboards = [], names, team }) {
       if (board.final) row.push(result ?? "Unavailable");
       return row;
     });
-    return "<details" + (board.current ? " open" : "") + "><summary>" + esc(heading) +
+    return "<details" + (expand || board.current ? " open" : "") + "><summary>" + esc(heading) +
       "</summary>" + table(columns, rows) + "</details>";
   });
   return '<section class="panel"><h2>ESPN scoreboard</h2>' + boards.join("") + "</section>";
