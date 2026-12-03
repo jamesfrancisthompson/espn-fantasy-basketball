@@ -1,0 +1,32 @@
+name: Matchup projector
+on:
+  pull_request:
+    paths:
+      - 'dist/**'
+      - 'scripts/**'
+      - 'ios/**'
+      - 'test/**'
+      - 'test-support/**'
+      - '.github/workflows/matchup-webkit.yml'
+permissions:
+  contents: read
+
+jobs:
+  matchup:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Check the private feed and packaged matchup view
+        run: |
+          node --test test/scheduled-analysis.test.mjs
+          node ios/Tests/make-lineup-feed.mjs dist/data "$RUNNER_TEMP/league"
+          node scripts/package-ios.mjs "$RUNNER_TEMP/interface.html"
+          swiftc -parse-as-library ios/Tests/OfflineApp.swift -o "$RUNNER_TEMP/interface-test"
+          "$RUNNER_TEMP/interface-test" "$RUNNER_TEMP/interface.html" "$RUNNER_TEMP/league/lineup-feed.json"

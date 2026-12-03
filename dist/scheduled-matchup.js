@@ -67,6 +67,32 @@ function forecastTable({ forecast, teamId, names }) {
   );
 }
 
+function recordedText(score, key) {
+  if (key !== "fg" && key !== "ft") return score.value ?? "Unavailable";
+  const fraction = score.made != null && score.attempted != null
+    ? score.made + "/" + score.attempted : "Attempts unavailable";
+  return statText(score.value, key) + " (" + fraction + ")";
+}
+
+function scoreboardsView({ scoreboards = [], names, team }) {
+  if (!scoreboards.length) return "";
+  const boards = scoreboards.map(board => {
+    const heading = (board.final ? "Final" : "Current") + " · " +
+      (board.dates ? board.dates.start + " through " + board.dates.end : "Period " + board.period) +
+      " · vs. " + names[board.opponent] + (board.final ? " · " + board.outcome : "");
+    const columns = ["Category", team, names[board.opponent]];
+    if (board.final) columns.push("Result");
+    const rows = board.categories.map(({ key, mine, opponent, result }) => {
+      const row = [labels[key] ?? ("ESPN stat " + key), recordedText(mine, key), recordedText(opponent, key)];
+      if (board.final) row.push(result ?? "Unavailable");
+      return row;
+    });
+    return "<details" + (board.current ? " open" : "") + "><summary>" + esc(heading) +
+      "</summary>" + table(columns, rows) + "</details>";
+  });
+  return '<section class="panel"><h2>ESPN scoreboard</h2>' + boards.join("") + "</section>";
+}
+
 function backtestTable({ pending, metrics, bands, flags = [] }) {
   return (
     "<p>" +
@@ -123,7 +149,8 @@ export function scheduledMatchup(report, halfLife) {
     forecastTable({ ...report, forecast }) +
     (current && !forecast ? "<p>The next league sync will refresh the half-life projections.</p>" : "") +
     report.notices.map((n) => "<p>" + esc(n) + "</p>").join("") +
-    '</section><details class="panel scorelines"><summary>Forecast backtesting</summary>' +
+    '</section>' + scoreboardsView(report) +
+    '<details class="panel scorelines"><summary>Forecast backtesting</summary>' +
     backtestTable(report.evaluation) +
     "</details>"
   );

@@ -1,100 +1,20 @@
+import { lineupFixture } from "../test-support/lineup-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { analyze } from "../scripts/scheduled-analysis.mjs";
 import { assignSlots, statId } from "../scripts/league-forecasts.mjs";
 import { replay } from "../scripts/league-backtest.mjs";
+import { scheduledMatchup } from "../dist/scheduled-matchup.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
 
 function leagueFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "courtview-job-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const ids = [1, 2, 3, 4, 5];
-  const pool = ids.map((id) => ({
-    id,
-    onTeamId: id <= 2 ? id : 0,
-    status: id < 3 ? "ONTEAM" : id === 4 ? "WAIVERS" : "FREEAGENT",
-    rosterLocked: id === 5,
-    player: {
-      id,
-      fullName: "Player " + id,
-      eligibleSlots: [11, 12],
-      defaultPositionId: 3,
-      droppable: true,
-    },
-  }));
-  const teams = pool
-    .slice(0, 2)
-    .map((p) => ({
-      id: p.id,
-      name: "Club <" + p.id + ">",
-      roster: {
-        entries: [{ playerId: p.id, lineupSlotId: 11, playerPoolEntry: p }],
-      },
-    }));
-  const scores = Object.fromEntries(
-    Object.values(statId).map((id) => [id, { score: 3, result: "TIE" }]),
-  );
-  const home = { teamId: 1, cumulativeScore: { scoreByStat: scores } };
-  const away = {
-    teamId: 2,
-    cumulativeScore: { scoreByStat: structuredClone(scores) },
-  };
-  const match = { id: 90, matchupPeriodId: 7, winner: "UNDECIDED", home, away };
-  const league = {
-    id: 10,
-    seasonId: 2027,
-    teams,
-    schedule: [match],
-    scoringPeriodId: 44,
-    status: { currentMatchupPeriod: 7, firstScoringPeriod: 1, transactionScoringPeriod: 45 },
-    settings: {
-      size: 2,
-      rosterSettings: {
-        lineupSlotCounts: { 11: 1, 12: 1 },
-        isUsingUndroppableList: true,
-      },
-      tradeSettings: {},
-      acquisitionSettings: {},
-      scheduleSettings: { periodTypeId: 2, matchupPeriods: { 7: [7], 8: [8] } },
-      scoringSettings: {
-        scoringType: "H2H_MOST_CATEGORIES",
-        scoringItems: [{ statId: 0 }, { statId: 11 }],
-      },
-    },
-  };
-  const players = ids.map((id) => ({
-    id: String(id),
-    pos: "SF",
-    team: "NYK",
-    name: "Player " + id,
-    games: ["2026-11-21", "2026-11-23", "2026-11-25", "2026-11-28", "2026-12-01"].map(day => [day, 4 * id, id, id, id, id, id, id, id, id, id, 0]),
-  }));
-  writeFileSync(
-    join(dir, "season.json"),
-    JSON.stringify({
-      season: "2026–27",
-      source: "test",
-      asOf: "2026-12-01",
-      players,
-      raterPlayerIds: ids.map(String),
-    }),
-  );
-  writeFileSync(
-    join(dir, "schedule.json"),
-    JSON.stringify({
-      season: "2026–27",
-      start: "2026-10-19",
-      end: "2027-04-11",
-      games: [
-        ["2026-10-20", "NYK", "BOS"],
-        ["2026-12-03", "NYK", "BOS"],
-      ],
-    }),
-  );
+  const { league, match, teams, pool, scores } = lineupFixture(dir);
   const response = {};
   const request = async (url, options) => {
     assert.equal(options.headers.Cookie, "espn_s2=test; SWID=test");
@@ -261,4 +181,64 @@ test("daily slots accommodate a versatile player without counting an extra bench
       .sort(),
     [1, 2],
   );
+});
+
+test("official scores survive a midweek trade, a benched lineup and a settled away matchup", async t => {
+  const { run, league, teams, pool, match } = leagueFixture(t);
+  league.settings.scoringSettings.scoringItems.push({ statId: statId.fg });
+  // The configured team is away. A new player is on its bench while its former
+  // starter's earned scores still belong to it.
+  [match.home, match.away] = [match.away, match.home];
+  const [departed] = teams[0].roster.entries.splice(0);
+  teams[1].roster.entries.push(departed);
+  pool[0].onTeamId = 2;
+  pool[2].onTeamId = 1;
+  pool[2].status = "ONTEAM";
+  teams[0].roster.entries.push({ playerId: 3, lineupSlotId: 12, playerPoolEntry: pool[2] });
+  const scores = match.away.cumulativeScore.scoreByStat;
+  scores[statId.pts] = { score: 57, result: "WIN" };
+  scores[statId.fgm].score = 13;
+  scores[statId.fga].score = 30;
+  scores[statId.fg] = { score: 13 / 30, result: "LOSS" };
+  league.scoringPeriodId++;
+  league.status.transactionScoringPeriod++;
+  const report = r => JSON.parse(readFileSync(r.seasonPath)).scheduledLeague.report;
+  const live = await run("2026-12-03");
+  const forecast = live.forecasts[0];
+  assert.equal(forecast.input.b.details.length, 0);
+  assert.deepEqual([forecast.input.b.actual.pts, forecast.input.b.actual.fgm, forecast.input.b.actual.fga], [57, 13, 30]);
+  assert.equal(forecast.prediction.trials, 1000);
+  assert.equal(forecast.prediction.expected.b.stats.pts, 57);
+  assert.equal(forecast.prediction.expected.b.stats.fg, 13 / 30);
+  const board = report(live).scoreboards[0];
+  assert.equal(board.opponent, 2);
+  assert.deepEqual(board.dates, { start: "2026-11-30", end: "2026-12-06" });
+  assert.deepEqual(board.categories.find(c => c.key === "fg").mine, { value: 13 / 30, made: 13, attempted: 30 });
+  assert.match(scheduledMatchup(report(live), 30), /43.3% \(13\/30\)/);
+
+  match.winner = "TIE";
+  league.status.currentMatchupPeriod++;
+  const settled = report(await run("2026-12-09"));
+  assert.equal(settled.scoreboards[0].outcome, "Tie");
+  assert.deepEqual(settled.scoreboards[0].categories.map(c => c.result), ["Win", "Tie", "Loss"]);
+  const view = scheduledMatchup(settled, 30);
+  assert.match(view, /Final · 2026-11-30 through 2026-12-06 · vs. Club &lt;2&gt; · Tie/);
+  assert.match(view, /<td>Win<\/td>/);
+  delete scores[statId.fg].result;
+  const correction = report(await run("2026-12-09"));
+  assert.equal(correction.scoreboards[0].categories.at(-1).result, null);
+  assert.match(scheduledMatchup(correction, 30), /Unavailable/);
+});
+
+test("partial opening-day scores cannot seed a forecast with invented zeroes", async t => {
+  const { run, league, scores } = leagueFixture(t);
+  league.settings.scheduleSettings.matchupPeriods[7] = [8];
+  league.scoringPeriodId += 5;
+  league.status.transactionScoringPeriod += 5;
+  delete scores[statId.tov];
+  const result = await run("2026-12-07");
+  assert.deepEqual(result.forecasts, []);
+  const report = JSON.parse(readFileSync(result.seasonPath)).scheduledLeague.report;
+  assert.match(report.notices.join(" "), /Missing official category totals/);
+  assert.equal(report.scoreboards[0].categories.find(c => c.key === "tov").mine.value, null);
 });

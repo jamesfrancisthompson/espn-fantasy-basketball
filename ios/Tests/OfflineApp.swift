@@ -245,6 +245,21 @@ struct OfflineApp {
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
+                if (expectedLeague.scoreboards?.length) {
+                    const boards = [...document.querySelectorAll('section.panel')].find(s => s.querySelector('h2')?.textContent === 'ESPN scoreboard');
+                    const periods = [...boards.querySelectorAll('details')];
+                    if (periods.length !== expectedLeague.scoreboards.length) throw Error('Missing ESPN period');
+                    expectedLeague.scoreboards.forEach((board, i) => {
+                        const period = periods[i];
+                        if (!period.open) period.querySelector('summary').click();
+                        if (!period.innerText.includes(expectedLeague.names[board.opponent]) ||
+                            period.querySelectorAll('tbody tr').length !== board.categories.length) throw Error('ESPN scoreboard rows');
+                        if (board.final) board.categories.forEach((category, j) => {
+                            if (period.querySelectorAll('tbody tr')[j].lastElementChild.textContent !== (category.result ?? 'Unavailable'))
+                                throw Error('Completed ESPN category result');
+                        });
+                    });
+                }
                 document.querySelector('[data-action=toggle-matchup]').click();
                 document.querySelector('[data-action=toggle-matchup]').click();
                 document.querySelector('[data-page=teams]').click();
