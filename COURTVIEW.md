@@ -82,6 +82,19 @@ sqlite3 -readonly "$restore_dir/courtview.sqlite" 'PRAGMA integrity_check; SELEC
 
 After verifying the restored database, you can resume collection with `node scripts/sync-espn.mjs --database "$restore_dir/courtview.sqlite"` and use that same path in your sync job. The database holds game logs and the sync cursor. The scheduled private snapshot contains ESPN team names and ownership. [SQLite backup documentation](https://www.sqlite.org/backup.html)
 
+## Publishing to the public repository
+
+Configure Git with the no-reply address shown in your GitHub email settings. Turn on **Keep my email addresses private** for commits created on GitHub and **Block command line pushes that expose my email** as an additional account safeguard. [GitHub email settings](https://github.com/settings/emails)
+
+Install Node.js 24 or newer and Gitleaks v8, then run the following from a checkout. Reinstall after updating the hook or its rules.
+
+```sh
+sh scripts/install-public-push-check.sh
+.githooks/pre-push --check HEAD
+```
+
+The hook checks outgoing author, committer and annotated-tag emails, private file paths, and credentials across the commits being pushed. If it blocks a push, correct the unpublished commits and retry. An actual exposed credential also needs rotation. GitHub secret push protection covers supported token types.
+
 ## Verify
 
 ```sh

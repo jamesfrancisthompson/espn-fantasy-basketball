@@ -1,0 +1,26 @@
+title = "Courtview public history"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "espn-session-cookie"
+description = "Assigned ESPN session cookie"
+regex = '''(?i)(?:espn_s2|(?:espn_)?swid)["']?\s*[:=]\s*["']?(\{?[A-Za-z0-9_%+/=.:-]{16,}\}?)'''
+secretGroup = 1
+
+[[rules]]
+id = "espn-league-id"
+description = "Configured ESPN league identifier"
+regex = '''(?i)(?:espn_league_id["']?\s*[:=]\s*["']?|leagueId=|/leagues/)([0-9]{4,})'''
+secretGroup = 1
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^tests/test_config\.py$''']
+regexes = ['''^123456$''']
+
+[[rules]]
+id = "courtview-private-feed"
+description = "Serialized private league report"
+path = '''(?i)\.(?:json|html?)$'''
+regex = '''"scheduledLeague"\s*:\s*\{'''

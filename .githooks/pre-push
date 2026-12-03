@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+// Courtview public push check.
+// Git supplies one local-ref/local-OID/remote-ref/remote-OID line per updated ref.
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+
+process.env.GIT_NO_REPLACE_OBJECTS = "1";
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+const noReply = /^(?:[^@\s<>]+@users\.noreply\.github\.com|noreply@github\.com)$/i;
+const privatePath = /^(?:private|storage)\/|(?:^|\/)(?:\.env(?:\..*)?|[^/]+\.env|Courtview-iPhone\.zip)$|\.(?:db|sqlite3?|sqlite-(?:shm|wal|journal)|p8|p12|mobileprovision)$/i;
+const sampleEnv = /(?:^|\/)\.env\.(?:example|sample)$/i;
+const objectId = /^[0-9a-f]{40,64}$/;
+
+function pushTips() {
+  if (process.argv[2] === "--check") {
+    return { tips: [git("rev-parse", "--verify", process.argv[3] || "HEAD").trim()], bases: [] };
+  }
+  const tips = [], bases = [];
+  for (const line of fs.readFileSync(0, "utf8").split("\n").filter(Boolean)) {
+    const [, tip, , base] = line.split(" ");
+    if (!objectId.test(tip) || !objectId.test(base)) throw Error("Invalid Git pre-push input.");
+    if (/^0+$/.test(tip)) continue; // Deletion uploads no new objects.
+    tips.push(tip);
+    if (!/^0+$/.test(base)) {
+      // After a forced remote update, the checkout may not have the old tip.
+      // In that case scan the complete reachable history.
+      try { bases.push(git("rev-parse", "--verify", base + "^{commit}").trim()); } catch {}
+    }
+  }
+  return { tips, bases };
+}
+
+function peelTag(id) {
+  while (git("cat-file", "-t", id).trim() === "tag") {
+    const headers = git("cat-file", "tag", id).split("\n\n", 1)[0];
+    const email = /^tagger .* <([^<>]+)> \d+ [+-]\d{4}$/m.exec(headers)?.[1];
+    if (!noReply.test(email)) throw Error("Annotated tag needs a GitHub no-reply tagger email.");
+    id = /^object ([0-9a-f]+)$/m.exec(headers)[1];
+  }
+  if (git("cat-file", "-t", id).trim() !== "commit") throw Error("Only commit-based refs can be checked for publication.");
+  return id;
+}
+
+function check() {
+  const { tips, bases } = pushTips();
+  if (!tips.length) return;
+  if (git("rev-parse", "--is-shallow-repository").trim() === "true")
+    throw Error("Fetch full history with git fetch --unshallow before checking a public push.");
+  const range = [...new Set(tips.map(peelTag)), ...[...new Set(bases)].map(id => "^" + id)];
+  const records = git("log", "--format=%H%x00%ae%x00%ce", ...range).trimEnd();
+  if (!records) return;
+  const commits = [];
+  for (const record of records.split("\n")) {
+    const [id, author, committer] = record.split("\0");
+    if (!noReply.test(author) || !noReply.test(committer))
+      throw Error(`Commit ${id.slice(0, 8)} needs GitHub no-reply author and committer emails.`);
+    commits.push(id);
+  }
+  const files = execFileSync("git", ["diff-tree", "--stdin", "--root", "-m", "-r", "--no-renames",
+    "--diff-filter=AMT", "--no-commit-id", "--name-only", "-z"],
+    { input: commits.join("\n") + "\n", encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (files.split("\0").some(file => privatePath.test(file) && !sampleEnv.test(file)))
+    throw Error("Outgoing history contains a private runtime, credential, or device file.");
+  try {
+    execFileSync("gitleaks", ["git", "--config", path.join(import.meta.dirname, "courtview-gitleaks.toml"),
+      "--redact=100", "--no-banner", "--log-opts=--full-history -m " + range.join(" "), "."], { stdio: "ignore" });
+  } catch (error) {
+    throw Error(error.code === "ENOENT" ? "Install Gitleaks v8 to check this push." :
+      "Gitleaks blocked this push. Inspect locally with redacted output before retrying.");
+  }
+}
+
+try { check(); } catch (error) {
+  console.error("Courtview privacy check:", error.message);
+  process.exitCode = 1;
+}
