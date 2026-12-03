@@ -19,7 +19,7 @@ Free agents need five season appearances. ESPN transaction eligibility and drop 
 
 **Half-life** applies across Courtview. Choose 7, 15, 30 (default), 45, 60 or 90 days. Each appearance this season counts. At 30 days, a game played 30 days ago has half the weight of the latest date, and one 60 days ago has a quarter. Missed games add no observations. The game-log date in the footer opens Data Manager.
 
-**Player Rankings** uses the same projected per-game rating as Free Agents, across all ownership statuses. The table shows season games played through the snapshot date. **Compare Players** shows the same weighted category averages and highlights the better comparable value. Tap either player name to change the comparison. The ESPN eight-category preset selects the categories, and turnovers remain enabled by default.
+**Player Rankings** uses the same projected per-game rating as Free Agents, across all ownership statuses. The table shows season games played through the snapshot date. **Compare Players** shows the same weighted category averages and highlights the better comparable value. Tap either player name and choose one player from your roster and one from outside it, in either order. The impact pane previews the replacement even when it lowers your projected odds or falls outside the suggestions. For a player on another named team, the preview swaps both rosters. The ESPN eight-category preset selects the categories, and turnovers remain enabled by default.
 
 ## iOS app
 

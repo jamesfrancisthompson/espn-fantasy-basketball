@@ -78,6 +78,12 @@ The app SHALL evaluate each eligible add/drop with the same selected-category ro
 - WHEN a manager activates a proposal row by touch or keyboard
 - THEN the detailed matchup uses the named roster player, free agent and existing filters, showing two values per category. The better comparable value SHALL have a subtle highlight, with lower values favored for turnovers. Ties and unavailable comparisons SHALL have no highlight. The table’s column headers SHALL contain the tappable player names with rank and rating on a single short line underneath. All nine categories and both player selectors SHALL fit in a standard portrait iPhone viewport without scrolling at default text size.
 
+#### Scenario: Preview a personally selected replacement
+- WHEN exactly one selected player belongs to the manager, in either column
+- THEN Compare Players SHALL preview replacing that player with the other, including neutral or harmful moves, protected players and pairs outside the suggested list. A known opponent exchanges players in the simulation. A free-agent or unassigned-player preview changes only the manager’s roster. The pane identifies the players, ownership and any known transaction restriction.
+- WHEN either selection, the league snapshot or an analysis filter changes
+- THEN the pane SHALL reflect the current pair and settings, keep the original rosters intact, identify missing game history, and offer selection guidance when both or neither player belongs to the manager.
+
 #### Scenario: Understand a free-agent suggestion
 - WHEN the manager opens the free-agent methodology
 - THEN it explains the selected half-life, equal weighting of selected category ratings, transaction eligibility, choice of outgoing player and ordering by matchup win-probability gain with roster fit as fallback. Compare Players displays the weighted category averages behind that rating.

@@ -71,6 +71,13 @@ test("trade simulations exchange both rosters and reuse draws for every opponent
     context,
   );
   assert.deepEqual(reverse, []);
+  const [preview] = evaluateMoves(
+    [{ outgoingId: "get", incomingId: "give", partnerId: "team-b" }],
+    rosters.map((team, i) => ({ ...team, players: [players[[1, 0, 2][i]]] })),
+    rows, ["blk"], context, "preview",
+  );
+  assert.equal(preview.impact.averageGain, -trade.impact.averageGain);
+  assert.equal(preview.impact.categories.blk.after, trade.impact.categories.blk.before);
 });
 
 test("a free agent faces unchanged opponents and earns a place by simulated gain before the per-drop cap", () => {
@@ -92,6 +99,8 @@ test("a free agent faces unchanged opponents and earns a place by simulated gain
   };
   const result = evaluateMoves(offers, rosters, rows, ["blk"], context, "agents");
   assert.deepEqual(result.map(m => m.incomingId), ["free5"]);
+  const [neutral] = evaluateMoves([offers[0]], rosters, rows, ["blk"], context, "preview");
+  assert.equal(neutral.impact.averageGain, 0);
   const { impact } = result[0];
   assert.ok(impact.averageGain > 0.9);
   assert.ok(impact.categories.blk.after > impact.categories.blk.before);

@@ -141,8 +141,8 @@ struct OfflineApp {
             });
             table[0].querySelector('[data-compare]').click();
             const card = document.querySelectorAll('.comparison-player')[1];
-            if (document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth)
-                throw Error('Comparison exceeds phone viewport');
+            if (document.querySelector('.comparison-table').getBoundingClientRect().bottom > innerHeight || document.documentElement.scrollWidth > innerWidth)
+                throw Error('Player averages exceed phone viewport');
             if (document.querySelectorAll('.comparison-table thead th').length !== 3) throw Error('Comparison column count');
             const r = ratings[0];
             const a = ratings.find(row => row.player.name === document.querySelector('.comparison-player button span').textContent);
@@ -250,6 +250,43 @@ struct OfflineApp {
                 document.querySelector('[data-page=teams]').click();
                 if (!document.querySelector('.standings-table .mine-row')) throw Error('Synced league standings');
                 """)
+            _ = try await cached.callAsyncJavaScript("""
+                const snapshot = JSON.parse(season);
+                const ownership = snapshot.scheduledLeague.ownership;
+                const proposals = expectedLeague.proposals.freeAgents;
+                const choices = snapshot.players.filter(p => p.games.length);
+                const mine = choices.filter(p => ownership[p.id] === 'mine');
+                const free = choices.filter(p => ownership[p.id] === 'free');
+                const pick = (side, player) => {
+                    document.querySelector('[data-pick='+side+']').click();
+                    const button = [...document.querySelectorAll('[data-choice]')].find(b => b.dataset.choice === player.id);
+                    if (!button) throw Error('Missing manual choice');
+                    button.click();
+                };
+                document.querySelector('[data-page=compare]').click();
+                const currentRight = document.querySelector('[data-pick=b] span').textContent;
+                const incoming = free.find(p => p.name !== currentRight);
+                const drop = mine.find(p => !proposals.some(m => m.outgoingId === p.id && m.incomingId === incoming?.id));
+                if (incoming && drop) {
+                    pick('a', incoming);
+                    pick('b', drop);
+                    const detail = document.querySelector('.move-detail');
+                    const names = [...detail.querySelectorAll('p:first-of-type strong')].slice(0, 2).map(el => el.textContent);
+                    if (names[0] !== drop.name || names[1] !== incoming.name || !detail.innerText.includes('Add/drop impact') ||
+                        detail.querySelectorAll('table:first-of-type tbody tr').length !== 9)
+                        throw Error('Manual unlisted pair, roster player on right');
+                    const opponent = choices.find(p => ownership[p.id]?.startsWith('team-'));
+                    if (opponent) {
+                        pick('a', opponent);
+                        if (!document.querySelector('.move-detail').innerText.includes('Trade impact'))
+                            throw Error('Manual trade selection');
+                    }
+                    if (mine.length > 1) {
+                        pick('a', mine.find(p => p.id !== drop.id));
+                        if (document.querySelector('.move-detail')) throw Error('Stale move impact');
+                    }
+                }
+                """, arguments: ["season": season], in: nil, contentWorld: .page)
         }
         print("Passed paired suggestions, offline screens, read-only rosters, import priority, hosted refresh, failure recovery and cache reuse.")
     }

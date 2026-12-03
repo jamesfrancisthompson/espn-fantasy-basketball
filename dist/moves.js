@@ -5,12 +5,16 @@ export const maxTradeGap = 0.25;
 
 export const moveEvaluationModel = "roster-fit-and-matchups-v1";
 
+export function categoryTotals(roster, selected) {
+  return Object.fromEntries(selected.map(key => [
+    key, roster.reduce((sum, row) => sum + row.z[key], 0),
+  ]));
+}
+
 export function freeAgentCandidates(rows, owner, selected, canSwap) {
   const mine = rows.filter(row => owner(row.player.id) === "mine");
   const free = rows.filter(row => owner(row.player.id) === "free");
-  const totals = Object.fromEntries(selected.map(key => [
-    key, mine.reduce((sum, row) => sum + row.z[key], 0),
-  ]));
+  const totals = categoryTotals(mine, selected);
   const moves = [];
   for (const outgoing of mine) {
     if (outgoing.protectedDrop) continue;
@@ -39,7 +43,7 @@ function fit(value) {
   return value + Math.min(value, 0);
 }
 
-function swapImpact(teamTotals, outgoing, incoming, selected) {
+export function swapImpact(teamTotals, outgoing, incoming, selected) {
   let gain = 0,
     bestGain = 0,
     category;

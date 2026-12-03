@@ -87,7 +87,7 @@ export function evaluateMoves(offers, rosters, rows, selected, context, mode) {
   for (const offer of offers) {
     const exchanged = exchangedRosters(offer);
     // Older snapshots only carry lineup eligibility for rostered players.
-    const hasSlots = mode !== "agents" || context?.freeAgentSlots?.[offer.incomingId] != null;
+    const hasSlots = offer.partnerId || context?.freeAgentSlots?.[offer.incomingId] != null;
     const mine = hasSlots ? simulate(exchanged.find(t => t.id === "mine")) : null;
     const partner = offer.partnerId && simulate(exchanged.find(t => t.id === offer.partnerId));
     const matchups = opponents.map(t => ({
@@ -103,7 +103,8 @@ export function evaluateMoves(offers, rosters, rows, selected, context, mode) {
       matchups,
     };
   }
-  const ranked = offers.filter(offer => offer.impact.averageGain == null || offer.impact.averageGain > 1e-10)
+  // The comparison pane evaluates the chosen pair even when it hurts or has no effect.
+  const ranked = mode === "preview" ? offers : offers.filter(offer => offer.impact.averageGain == null || offer.impact.averageGain > 1e-10)
     .sort((a, b) => (b.impact.averageGain ?? -Infinity) - (a.impact.averageGain ?? -Infinity) || b.gain - a.gain);
   const retained = mode === "agents" ? limitFreeAgents(ranked) : ranked;
   if (!retained.length) return retained;
