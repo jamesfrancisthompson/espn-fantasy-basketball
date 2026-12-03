@@ -1,10 +1,28 @@
-import { assignSlots } from "./league.js";
+import { assignSlots, boxScoreKeys } from "./league.js";
 import { minimumGames } from "./free-agent-ratings.js";
 import { rankWindowRows } from "./model.js";
 
 export function lineupRanks(rows, categories, pool) {
   const eligible = [...rows.values()].filter(row => row.gp >= minimumGames);
   return new Map(rankWindowRows(eligible, categories, pool).map(row => [row.player.id, row.rank]));
+}
+
+// The explorer offers a hypothetical seven-day period using the last synced rosters.
+export function upcomingLineup(context, games, start, end) {
+  const clubs = new Map();
+  for (const [day, away, home] of games) {
+    if (day < start || day > end) continue;
+    if (!clubs.has(day)) clubs.set(day, []);
+    clubs.get(day).push(away, home);
+  }
+  const actual = Object.fromEntries(boxScoreKeys.map(key => [key, 0]));
+  const teams = Object.fromEntries(Object.entries(context.teams)
+    .map(([id, team]) => [id, { ...team, actual, used: 0 }]));
+  return {
+    ...context, start, end, today: null, teams,
+    days: [...clubs].sort(([a], [b]) => a.localeCompare(b)),
+    limit: context.limitPerDay == null ? null : Math.round(context.limitPerDay * 7),
+  };
 }
 
 // Every side starts with the official score and its own games-used counter.

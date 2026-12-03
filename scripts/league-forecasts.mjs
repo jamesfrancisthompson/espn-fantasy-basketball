@@ -249,10 +249,12 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
     return issue("Projection unavailable for this league’s lineup limits.");
   const start = dates.start < firstGameDay ? firstGameDay : dates.start;
   const daysInPeriod = (Date.parse(dates.end) - Date.parse(start)) / 86400000 + 1;
+  const limitPerDay = limits[0]?.[1].limitValue ?? null;
   const context = {
     ...dates, today, categories: cats, slots: roster.lineupSlotCounts,
     weekly: roster.lineupLocktimeType === "FIRSTGAME_WEEKLY",
-    limit: limits.length ? Math.round(limits[0][1].limitValue * daysInPeriod) : null,
+    limitPerDay,
+    limit: limitPerDay == null ? null : Math.round(limitPerDay * daysInPeriod),
     days: [...clubsByDate(schedule, today, dates.end)]
       .sort(([a], [b]) => a.localeCompare(b)).map(([day, clubs]) => [day, [...clubs]]),
     teams: {},

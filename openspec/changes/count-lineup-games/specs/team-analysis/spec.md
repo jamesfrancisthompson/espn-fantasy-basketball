@@ -18,3 +18,7 @@ Managers SHALL select two distinct fantasy teams and a scoring week. A synced ES
 #### Scenario: Reach the matchup games limit
 - WHEN a team begins a day below its ESPN matchup games-played limit
 - THEN all eligible starts on that day count. Later days at or above the limit contribute no starts. If required limit data is unavailable, identify the missing inputs.
+
+#### Scenario: Explore an upcoming scoring week
+- WHEN two synced rosters are selected for a future seven-day projection
+- THEN apply the snapshot’s eligibility, injuries and slot rules to that week’s fixtures. Start the hypothetical matchup with zero earned stats and a fresh games limit. Daily locks from the current week expire.

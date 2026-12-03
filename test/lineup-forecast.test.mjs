@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { lineupFixture } from "../test-support/lineup-fixture.mjs";
 import { buildForecasts } from "../scripts/league-forecasts.mjs";
 import { lineupForecastView } from "../dist/scheduled-matchup.js";
-import { planLineup } from "../dist/lineup-forecast.js";
+import { planLineup, upcomingLineup } from "../dist/lineup-forecast.js";
 import { weightedPlayerRows } from "../dist/free-agent-ratings.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
 
@@ -52,6 +52,13 @@ test("crowded and locked lineups, manual sits and the ESPN games cap share the s
   const html = lineupForecastView(report, 1, 2, 1, ["pts"], { halfLife: 30, lineups: {} }, rows);
   assert.match(html, /Dec 2/);
   assert.match(html, /4 games used of 7/);
+  const future = upcomingLineup(context, [["2026-12-07", "NYK", "BOS"]], "2026-12-07", "2026-12-13");
+  const next = planLineup(future, future.teams[1], rows, ranks, 30);
+  assert.deepEqual(dates(next), { 1: [], 2: ["2026-12-07"], 3: [], 4: [], 5: ["2026-12-07"] });
+  assert.equal(future.teams[1].used, 0);
+  assert.equal(future.limit, 7);
+  assert.equal(next.actual.pts, 0);
+  assert.equal(team.actual.pts, 3);
   delete match.home.cumulativeScore.statBySlot;
   const missing = buildForecasts(league, season, schedule, today);
   assert.equal(missing.forecasts.length, 0);
