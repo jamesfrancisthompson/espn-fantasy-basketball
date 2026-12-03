@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tradeMoves, freeAgentMoves, maxTradeGap } from "../dist/moves.js";
+import { tradeMoves, freeAgentCandidates, limitFreeAgents, maxTradeGap } from "../dist/moves.js";
 
 const row = (id, pts, reb) => ({
   player: { id, name: id },
@@ -8,6 +8,7 @@ const row = (id, pts, reb) => ({
   score: (pts + reb) / 2,
 });
 const selected = ["pts", "reb"];
+const freeAgentMoves = (rows, owner, canSwap) => limitFreeAgents(freeAgentCandidates(rows, owner, selected, canSwap));
 const teams = { mine: "Home", "team-a": "Opponent" };
 
 test("each roster player gets their five strongest eligible upgrades, including shared targets", () => {
@@ -118,4 +119,15 @@ test("a larger home improvement ranks above a more evenly divided trade gain", (
       ["evenUpgrade", 4, 4],
     ],
   );
+});
+
+test("an add/drop can trade some overall rating for a larger gain in a weak category", () => {
+  const give = row("give", 0, 0);
+  const anchor = { ...row("anchor", 8, -8), protectedDrop: true };
+  const add = row("add", -3, 2);
+  assert.ok(add.score < give.score);
+  const [move] = freeAgentCandidates([anchor, give, add], id => id === "add" ? "free" : "mine", selected);
+  assert.equal(move.gain, 1);
+  assert.equal(move.home.category, "reb");
+  assert.deepEqual(move.home.shifts, { pts: { before: 8, after: 5 }, reb: { before: -8, after: -6 } });
 });

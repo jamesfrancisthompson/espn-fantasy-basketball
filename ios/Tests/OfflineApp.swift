@@ -60,14 +60,13 @@ struct OfflineApp {
                         document.documentElement.scrollWidth > innerWidth) return false;
                     if (!move) return !!document.querySelector('.empty');
                     const players = [...move.querySelectorAll('.move-player strong')].map(el => el.textContent);
-                    if ('\(page)' === 'agents') {
-                        if (move.querySelector('summary') || !move.querySelector('button.move-grid')) return false;
-                        move.querySelector('.incoming strong').click();
-                    } else {
-                        move.querySelector('summary').click();
-                        if (!move.open || !move.querySelector('.move-detail').innerText.includes('You get')) return false;
-                        move.querySelector('[data-compare]').click();
-                    }
+                    if (move.querySelector('summary') || !move.querySelector('button.move-grid')) return false;
+                    move.querySelector('.incoming strong').click();
+                    const detail = document.querySelector('.move-detail');
+                    if (!detail || !detail.innerText.includes('You get') ||
+                        !detail.querySelector('.trade-odds caption').textContent.includes('category') ||
+                        detail.querySelectorAll('.trade-odds tbody tr').length < 1 ||
+                        !document.querySelector('.comparison-table + .move-detail')) return false;
                     return players.every((name, i) =>
                         name === document.querySelectorAll('.comparison-player button span')[i].textContent);
                 })()
@@ -232,6 +231,16 @@ struct OfflineApp {
                     if (+document.querySelector('.mode-count').textContent !== expected.length) throw Error('Scheduled move count');
                     if(expected.length && document.querySelector('.incoming strong').textContent !== expected[0].incoming)
                         throw Error('Top scheduled proposal');
+                    if (expected.length) {
+                        document.querySelector('.move button').click();
+                        const detail = document.querySelector('.comparison-table + .move-detail');
+                        const categories = detail?.querySelectorAll('.trade-odds:first-of-type tbody tr');
+                        if (categories?.length !== 9 || !detail.innerText.includes('Your power rank') ||
+                            !detail.innerText.includes(mode === 'agents' ? 'Add/drop impact' : 'Trade impact'))
+                            throw Error('Scheduled proposal detail');
+                        if (document.documentElement.scrollWidth > innerWidth) throw Error('Proposal exceeds viewport');
+                        document.querySelector('nav > button').click();
+                    }
                 }
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
@@ -240,13 +249,6 @@ struct OfflineApp {
                 document.querySelector('[data-action=toggle-matchup]').click();
                 document.querySelector('[data-page=teams]').click();
                 if (!document.querySelector('.standings-table .mine-row')) throw Error('Synced league standings');
-                if (expectedLeague.powerRankingTest) {
-                    const section = [...document.querySelectorAll('main details')]
-                        .find(d => d.querySelector('summary')?.textContent === 'Weekly forecast comparison');
-                    if (!section) throw Error('Missing power ranking comparison');
-                    section.querySelector('summary').click();
-                    if (!section.open || !section.innerText.includes('Lower Brier scores')) throw Error('Comparison did not open');
-                }
                 """)
         }
         print("Passed paired suggestions, offline screens, read-only rosters, import priority, hosted refresh, failure recovery and cache reuse.")

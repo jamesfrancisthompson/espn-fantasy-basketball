@@ -2,6 +2,7 @@ import { assignSlots, boxScoreKeys, nbaClub } from "./league.js";
 import { samplePlayerTrials, teamTrialLines, trials } from "./simulation-samples.js";
 import { createPowerRanker } from "./power-rankings.js";
 import { fitPlayerBoxScore } from "./player-distributions.js";
+import { limitFreeAgents } from "./moves.js";
 import { winner } from "./model.js";
 
 function winRate(home, away, categories) {
@@ -19,7 +20,7 @@ function winRate(home, away, categories) {
   return wins / trials;
 }
 
-export function simulateTrades(offers, rosters, rows, selected, context) {
+export function evaluateMoves(offers, rosters, rows, selected, context, mode) {
   if (!offers.length) return offers;
   const days = new Map();
   for (const [day, a, b] of context?.games ?? []) {
@@ -43,7 +44,7 @@ export function simulateTrades(offers, rosters, rows, selected, context) {
     const candidates = team.players
       .flatMap((player) => {
         const row = rows.get(player.id),
-          eligible = context.players[player.id];
+          eligible = context.players[player.id] ?? context.freeAgentSlots?.[player.id];
         if (!row || !eligible?.length) return [];
         return [{ row, club: nbaClub(player.team), eligible }];
       })
@@ -67,15 +68,6 @@ export function simulateTrades(offers, rosters, rows, selected, context) {
     return teamTrialLines(totals);
   }
   const baseline = new Map(rosters.map((t) => [t.id, simulate(t)]));
-  const standings = createPowerRanker(rows, selected);
-  const ranks = (teams) =>
-    new Map(
-      standings(teams).map((t) => [
-        t.id,
-        t.powerRank ?? null,
-      ]),
-    );
-  const original = ranks(rosters);
   const opponents = rosters.filter((t) => t.id !== "mine");
   const before = new Map(
     opponents.map((t) => [
@@ -83,54 +75,56 @@ export function simulateTrades(offers, rosters, rows, selected, context) {
       winRate(baseline.get("mine"), baseline.get(t.id), context?.categories),
     ]),
   );
-  for (const offer of offers) {
-    const { outgoingId, incomingId } = offer;
-    const exchanged = rosters.map((t) => {
-      if (t.id !== "mine" && t.id !== offer.partnerId) return t;
-      const mine = t.id === "mine";
-      const give = mine ? outgoingId : incomingId,
-        get = mine ? incomingId : outgoingId;
-      return {
-        ...t,
-        players: t.players.map((p) =>
-          p.id === give ? rows.get(get).player : p,
-        ),
-      };
+  function exchangedRosters(offer) {
+    return rosters.map(team => {
+      if (team.id !== "mine" && team.id !== offer.partnerId) return team;
+      const mine = team.id === "mine";
+      const give = mine ? offer.outgoingId : offer.incomingId;
+      const get = mine ? offer.incomingId : offer.outgoingId;
+      return { ...team, players: team.players.map(p => p.id === give ? rows.get(get).player : p) };
     });
-    const after = ranks(exchanged);
-    const mine = simulate(exchanged.find((t) => t.id === "mine"));
-    const partner = simulate(exchanged.find((t) => t.id === offer.partnerId));
-    const matchups = opponents.map((t) => ({
+  }
+  for (const offer of offers) {
+    const exchanged = exchangedRosters(offer);
+    // Older snapshots only carry lineup eligibility for rostered players.
+    const hasSlots = mode !== "agents" || context?.freeAgentSlots?.[offer.incomingId] != null;
+    const mine = hasSlots ? simulate(exchanged.find(t => t.id === "mine")) : null;
+    const partner = offer.partnerId && simulate(exchanged.find(t => t.id === offer.partnerId));
+    const matchups = opponents.map(t => ({
       id: t.id,
       before: before.get(t.id),
-      after: winRate(
-        mine,
-        t.id === offer.partnerId ? partner : baseline.get(t.id),
-        context?.categories,
-      ),
+      after: winRate(mine, t.id === offer.partnerId ? partner : baseline.get(t.id), context?.categories),
     }));
-    const paired = matchups.filter((m) => m.before != null && m.after != null);
+    const comparable = matchups.length && matchups.every(m => m.before != null && m.after != null);
     offer.impact = {
-      rankBefore: original.get("mine"),
-      rankAfter: after.get("mine"),
-      partnerBefore: original.get(offer.partnerId),
-      partnerAfter: after.get(offer.partnerId),
-      averageGain:
-        paired.length === opponents.length && paired.length
-          ? paired.reduce((sum, m) => sum + m.after - m.before, 0) /
-            paired.length
-          : null,
+      averageGain: comparable
+        ? matchups.reduce((sum, m) => sum + m.after - m.before, 0) / matchups.length
+        : null,
       matchups,
     };
   }
-  return offers
-    .filter(
-      (offer) =>
-        offer.impact.averageGain == null || offer.impact.averageGain > 1e-10,
-    )
-    .sort(
-      (a, b) =>
-        (b.impact.averageGain ?? -Infinity) -
-          (a.impact.averageGain ?? -Infinity) || b.gain - a.gain,
-    );
+  const ranked = offers.filter(offer => offer.impact.averageGain == null || offer.impact.averageGain > 1e-10)
+    .sort((a, b) => (b.impact.averageGain ?? -Infinity) - (a.impact.averageGain ?? -Infinity) || b.gain - a.gain);
+  const retained = mode === "agents" ? limitFreeAgents(ranked) : ranked;
+  if (!retained.length) return retained;
+  const standings = createPowerRanker(rows, selected);
+  const original = standings(rosters);
+  const homeBefore = original.find(team => team.id === "mine");
+  for (const offer of retained) {
+    const after = standings(exchangedRosters(offer));
+    const homeAfter = after.find(team => team.id === "mine");
+    Object.assign(offer.impact, {
+      rankBefore: homeBefore.powerRank ?? null,
+      rankAfter: homeAfter.powerRank ?? null,
+      categories: Object.fromEntries(selected.map(key => [key, {
+        rankBefore: homeBefore.ranks[key] ?? null, rankAfter: homeAfter.ranks[key] ?? null,
+        before: homeBefore.scores[key] ?? null, after: homeAfter.scores[key] ?? null,
+      }])),
+    });
+    if (offer.partnerId) {
+      offer.impact.partnerBefore = original.find(team => team.id === offer.partnerId).powerRank ?? null;
+      offer.impact.partnerAfter = after.find(team => team.id === offer.partnerId).powerRank ?? null;
+    }
+  }
+  return retained;
 }

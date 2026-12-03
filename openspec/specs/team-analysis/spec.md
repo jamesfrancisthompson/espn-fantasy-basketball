@@ -91,5 +91,13 @@ The projector SHALL list players without usable history and omit their future pr
 For both sides of each qualifying swap, Courtview SHALL recompute category power rankings and compare the manager’s matchup win probability against each opponent before and after the exchange. Each comparison SHALL use 1,000 paired draws with the same game dates and the same player distributions. It SHALL show the forecast period, league scoring categories, current opponent when known and any unavailable estimate.
 
 #### Scenario: Inspect a simulated trade
-- WHEN the manager expands an offer
+- WHEN the manager opens a trade in Compare Players
 - THEN each opponent has a before and after win probability, including the trading partner with its changed roster. Both teams start level for the prospective comparison.
+
+#### Scenario: Inspect the category shifts for a roster move
+- WHEN a manager opens a free-agent replacement or trade in Compare Players
+- THEN each selected category shows the manager’s league rank and simulated category score before and after, including declines, ties and unavailable results. The category score uses the Power Rankings model. If there is no comparable opponent, show the roster-fit changes.
+
+#### Scenario: Simulate an add/drop
+- WHEN a free agent replaces a roster player
+- THEN the same scheduled trials, lineup rules, league scoring and opponent baselines used for trades evaluate the new lineup. All opponents retain their original rosters. Missing schedule or free-agent eligibility data leaves matchup probabilities unavailable and the roster-fit ordering available.

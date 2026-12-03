@@ -32,7 +32,7 @@ import {
 import { weightedPlayerRows, minimumGames } from "../dist/free-agent-ratings.js";
 import { halfLifeOptions, halfLifeDays } from "../dist/recency.js";
 import { powerRankingModel } from "../dist/power-rankings.js";
-import { simulateTrades } from "../dist/trade-simulation.js";
+import { evaluateMoves } from "../dist/trade-simulation.js";
 import {
   buildForecasts,
   transactionDates,
@@ -153,7 +153,7 @@ export async function analyze({
       names[id].slice(0, 40) + " (" + id + ")",
     ]),
   );
-  const context = tradeContext(transactionLeague, schedule, today);
+  const context = tradeContext(transactionLeague, schedule, today, pool);
   for (const r of rankWindowRows(
     [...rows.values()].filter(row => row.gp >= minimumGames),
     keys,
@@ -161,13 +161,9 @@ export async function analyze({
   ))
     rows.set(r.player.id, r);
   proposals.powerRankingModel = powerRankingModel;
-  proposals.trades = simulateTrades(
-    proposals.trades,
-    fantasyRosters(appTeams, assigned, season.players),
-    rows,
-    keys,
-    context,
-  );
+  const moveRosters = fantasyRosters(appTeams, assigned, season.players);
+  proposals.freeAgents = evaluateMoves(proposals.freeAgents, moveRosters, rows, keys, context, "agents");
+  proposals.trades = evaluateMoves(proposals.trades, moveRosters, rows, keys, context, "trades");
   const standings = teamStandings(rosters, rows, keys).sort(
     (a, b) => (a.powerRank ?? Infinity) - (b.powerRank ?? Infinity),
   );

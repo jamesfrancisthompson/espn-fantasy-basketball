@@ -7,7 +7,8 @@ import {
 import { assignSlots, statId } from "./league-forecasts.mjs";
 import { keys, rankWindowRows } from "../dist/model.js";
 import {
-  freeAgentMoves,
+  freeAgentCandidates,
+  moveEvaluationModel,
   freeAgentsPerDrop,
   tradeMoves,
 } from "../dist/moves.js";
@@ -269,7 +270,7 @@ export function buildProposals(
     teams.size,
     marketProtectedIds,
   );
-  const adds = freeAgentMoves(ratings, owner, canSwap);
+  const adds = freeAgentCandidates(ratings, owner, keys, canSwap);
   const values = new Map(ratings.map(row => [row.player.id, row.score / keys.length]));
   const scoringItems = settings.scoringSettings.scoringItems;
   const leagueKeys = keys.filter(key => scoringItems.some(item => item.statId === statId[key]));
@@ -283,10 +284,13 @@ export function buildProposals(
     outgoingId: m.outgoing.player.id,
     incoming: m.incoming.player.name,
     incomingId: m.incoming.player.id,
-    gain: m.gain ?? m.home.gain,
+    gain: m.home.gain,
+    homeCategory: m.home.category,
+    shifts: m.home.shifts,
   });
   return {
     halfLifeDays,
+    moveEvaluationModel,
     leagueCategories: leagueKeys,
     freeAgentModel,
     marketProtectedIds,
@@ -299,7 +303,6 @@ export function buildProposals(
       opponent: names[m.opponent],
       opponentGain: m.away.gain,
       opponentCategory: m.away.category,
-      homeCategory: m.home.category,
       gap: m.gap,
     })),
   };

@@ -51,11 +51,11 @@ Courtview SHALL serve the existing mobile interface and the latest completed pri
 
 #### Scenario: Filter for blocks after the current lineup locks
 - WHEN ESPN has advanced the transaction scoring period and the manager selects Blocks
-- THEN Moves uses the roster and free-agent availability for that transaction period, compares projected blocks per appearance using season history weighted by the selected half-life, and lists eligible upgrades in descending order of gain. A player still locked in the transaction period remains ineligible. The matchup forecast continues to use the current scoring period.
+- THEN Moves uses the roster and free-agent availability for that transaction period, screens for positive roster fit in blocks and orders eligible upgrades by average league matchup win-probability gain when available. A player still locked in the transaction period remains ineligible. The matchup forecast continues to use the current scoring period.
 
 #### Scenario: Publish free-agent alternatives
 - WHEN the scheduled run produces default 30-day half-life proposals
-- THEN it uses the same per-game model, drop protections, five-upgrades-per-roster-player selection and descending gain order as the interactive filters.
+- THEN it uses the same trade-style roster-fit and matchup evaluation, category shifts, drop protections and five-upgrades-per-roster-player limit as the interactive filters.
 
 #### Scenario: Change the half-life for a live matchup
 - WHEN the manager adjusts Half-life for a published matchup

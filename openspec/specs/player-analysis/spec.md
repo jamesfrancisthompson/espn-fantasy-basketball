@@ -52,11 +52,11 @@ The app SHALL display counting stats per game and shooting percentages from summ
 - THEN the ranker uses PTS, REB, AST, STL, BLK, 3PM, FG% and FT% with equal weight. Existing saved custom categories remain available.
 
 ### Requirement: Compare players and evaluate replacements
-For each rated roster player, the app SHALL retain up to five eligible free agents with the largest positive projected per-game gains in the selected categories. A free agent can qualify for multiple outgoing players. The completed pairs SHALL be sorted by the incoming score minus the outgoing score, highest first, before batching. Each proposal is an independent alternative.
+The app SHALL evaluate each eligible add/drop with the same selected-category roster-fit calculation as a trade, counting gains below league average double. Only the manager’s roster changes. Positive-fit candidates SHALL be ranked by positive average simulated matchup win-probability gain when available, then by fit gain. After ranking, retain up to five per outgoing player. A free agent can qualify for multiple outgoing players. Each proposal is an independent alternative.
 
 #### Scenario: A brief absence or a category specialist
 - WHEN recent games are sparse or a manager targets a single category
-- THEN free-agent forecasts use every season appearance through the end date, with the selected half-life. A positive forecast gain qualifies. Missed games contribute no zeroes. Each player needs five season appearances. Players ranked in the first two rounds by half-life-weighted nine-category value or rostered in at least 95% of ESPN leagues when available are protected from drops.
+- THEN free-agent forecasts use every season appearance through the end date, with the selected half-life. A positive roster-fit gain qualifies for simulation. Missed games contribute no zeroes. Each player needs five season appearances. Players ranked in the first two rounds by half-life-weighted nine-category value or rostered in at least 95% of ESPN leagues when available are protected from drops.
 
 #### Scenario: Choose the forecast model
 - WHEN comparing free-agent forecast methods
@@ -68,19 +68,19 @@ For each rated roster player, the app SHALL retain up to five eligible free agen
 
 #### Scenario: Scan a long list
 - WHEN many upgrades or balanced trades qualify
-- THEN the manager sees compact rows with both player names, an initial batch of 20, and can reveal further matches. Every free-agent row opens Compare Players directly. Trade rows expand to show the offer and comparison action. The same trade fairness rules apply to every batch.
+- THEN the manager sees compact rows with both player names, an initial batch of 20, and can reveal further matches. Activating a row in either mode opens Compare Players for that proposal. The existing weighted per-game table appears first, followed by roster impact and selected-category changes. The same trade fairness rules apply to every batch.
 
 #### Scenario: Insufficient data or no upgrade
 - WHEN a player has fewer than five season appearances
 - THEN the player is excluded, and if no move qualifies the app explains why.
 
 #### Scenario: A manager evaluates a replacement
-- WHEN a manager taps anywhere on a free-agent row or activates it by keyboard
+- WHEN a manager activates a proposal row by touch or keyboard
 - THEN the detailed matchup uses the named roster player, free agent and existing filters, showing two values per category. The better comparable value SHALL have a subtle highlight, with lower values favored for turnovers. Ties and unavailable comparisons SHALL have no highlight. The table’s column headers SHALL contain the tappable player names with rank and rating on a single short line underneath. All nine categories and both player selectors SHALL fit in a standard portrait iPhone viewport without scrolling at default text size.
 
 #### Scenario: Understand a free-agent suggestion
 - WHEN the manager opens the free-agent methodology
-- THEN it explains the selected half-life, equal weighting of selected category ratings, transaction eligibility, choice of outgoing player and ordering by positive rating gain. Compare Players displays the weighted category averages behind that rating.
+- THEN it explains the selected half-life, equal weighting of selected category ratings, transaction eligibility, choice of outgoing player and ordering by matchup win-probability gain with roster fit as fallback. Compare Players displays the weighted category averages behind that rating.
 
 #### Scenario: Read the app on a phone
 - WHEN a manager opens the app
@@ -88,7 +88,7 @@ For each rated roster player, the app SHALL retain up to five eligible free agen
 
 #### Scenario: Scan and inspect a proposal
 - WHEN a manager scans the list
-- THEN column labels and type emphasis distinguish the incoming player from the outgoing player. Expanding a trade row adds player context and a concise benefit for each affected team while keeping the names visible in place.
+- THEN column labels and type emphasis distinguish the incoming player from the outgoing player. Compare Players includes a concise benefit for each affected team. Changing the pair clears the previous proposal’s impact, and changing analysis settings refreshes the proposal details.
 
 ### Requirement: Suggest mutually beneficial trades
 The app SHALL suggest one-for-one trades with a named opponent only when the manager gains selected-category fit and the partner gains fit in its league scoring categories and the players differ by at most 0.25 in half-life-weighted average nine-category z-score. When league simulations are available, offers SHALL improve the manager’s average win probability and be sorted by the manager’s average matchup win probability gain before batching. 

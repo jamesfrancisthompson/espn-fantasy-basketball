@@ -7,7 +7,7 @@ import {
   playerWindowRows,
   rankWindowRows,
 } from "../dist/model.js";
-import { freeAgentMoves } from "../dist/moves.js";
+import { freeAgentCandidates, limitFreeAgents } from "../dist/moves.js";
 import { rateInputs, halfLifeDays } from "../dist/free-agent-ratings.js";
 
 function load(path) {
@@ -103,10 +103,10 @@ function checkStarDrops(players, first, last) {
             : "other",
       ]),
     );
-    const offers = freeAgentMoves(
+    const offers = limitFreeAgents(freeAgentCandidates(
       rankWindowRows(playerWindowRows(players, end, 15), ["blk"]),
-      (id) => owners.get(id),
-    );
+      (id) => owners.get(id), ["blk"],
+    ));
     const outcomes = rankWindowRows(
       playerWindowRows(players, dateShift(end, 28), 28)
         .filter((r) => r.gp >= 3)

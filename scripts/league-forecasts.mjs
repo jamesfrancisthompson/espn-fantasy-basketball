@@ -86,7 +86,7 @@ export function transactionDates(league, schedule) {
   return { start };
 }
 
-export function tradeContext(league, schedule, today) {
+export function tradeContext(league, schedule, today, pool) {
   const settings = league.settings;
   const scoring = settings.scoringSettings;
   const categories = keys.filter((key) =>
@@ -129,7 +129,16 @@ export function tradeContext(league, schedule, today) {
         players[entry.playerId] = info.eligibleSlots ?? [];
     }
   }
-  return { start, end: dates.end, games, players, slots, categories };
+  const freeAgentSlots = {};
+  for (const [id, entry] of pool) {
+    if (entry.status !== "FREEAGENT") continue;
+    const info = entry.player;
+    if (info?.eligibleSlots?.length) {
+      freeAgentSlots[id] = ["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus)
+        ? [] : info.eligibleSlots;
+    }
+  }
+  return { start, end: dates.end, games, players, freeAgentSlots, slots, categories };
 }
 
 export function clubsByDate(schedule, start, end) {

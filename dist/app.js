@@ -1,6 +1,6 @@
 import { freeAgentModel, weightedPlayerRows, playerRatings, minimumGames, protectRosteredPercent } from "./free-agent-ratings.js";
 import { powerRankingModel } from "./power-rankings.js";
-import { simulateTrades } from "./trade-simulation.js";
+import { evaluateMoves } from "./trade-simulation.js";
 import { halfLifeDays, halfLifeOptions } from "./recency.js";
 import { downloadPair, feedDirectory, validatePair } from "./feed.js";
 import { scheduledMatchup, powerRankingTestView } from "./scheduled-matchup.js";
@@ -15,7 +15,7 @@ import {
   validDate,
 } from "./model.js";
 
-import { freeAgentMoves, freeAgentsPerDrop, tradeMoves, maxTradeGap } from "./moves.js";
+import { freeAgentCandidates, moveEvaluationModel, freeAgentsPerDrop, tradeMoves, maxTradeGap } from "./moves.js";
 import { esc, dateText, statText } from "./format.js";
 import {
   leagueState,
@@ -130,6 +130,7 @@ function setup(snapshot, saved = {}) {
         : data.players.find((p) => p.id !== first).id;
   const selected = keys.filter((k) => saved.cats?.includes(k));
   state = {
+    moveMode: moveModes.includes(saved.moveMode) ? saved.moveMode : null,
     a: first,
     b: second,
     halfLife: halfLifeOptions.includes(saved.halfLife) ? saved.halfLife : halfLifeDays,
@@ -181,7 +182,7 @@ function setup(snapshot, saved = {}) {
   );
   updateTitles();
   rankingCache = "";
-  tradeCache = null;
+  moveCache.clear();
 }
 function updateTitles() {
   titles = { ...state.teams, other: "Unassigned opponent", free: "Free agent" };
@@ -309,29 +310,51 @@ function categoryBenefit(key, outgoing, incoming) {
 }
 const moveBatch = 20;
 let displayedMoves = [];
-let tradeCache;
+const moveCache = new Map();
 const pp = value => value == null ? "—" : `${value < 0 ? "−" : "+"}${Math.abs(value * 100).toFixed(1)} pp`;
 const percent = value => value == null ? "—" : (100 * value).toFixed(1) + "%";
 const place = rank => rank == null ? "—" : "#" + rank;
 
-function tradeDetail(impact, partner) {
+function categoryDetail(impact, shifts) {
+  const simulated = Object.values(impact.categories).some(c => c.before != null || c.after != null);
+  const rows = categories.filter(([key]) => key in shifts).map(([key, label]) => {
+    const c = simulated ? impact.categories[key] : shifts[key];
+    const fmt = simulated ? percent : value => value.toFixed(2);
+    const change = c.after == null || c.before == null ? null : c.after - c.before;
+    const delta = simulated ? pp(change) : (change > 0 ? "+" : "") + change.toFixed(2);
+    const rank = simulated ? `<td>${place(c.rankBefore)} → ${place(c.rankAfter)}</td>` : "";
+    return `<tr><th scope="row">${esc(label)}</th>${rank}<td>${fmt(c.before)}</td><td>${fmt(c.after)}</td><td>${delta}</td></tr>`;
+  }).join("");
+  return `<table class="trade-odds"><caption>${simulated ? "Your category power rankings" : "Your category strength"}</caption><thead><tr><th>Category</th>${simulated ? "<th>Rank</th>" : ""}<th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>
+    <p>${simulated ? "Scores average your simulated results against the league in a three-start week. A category win counts one and a tie counts half." : "Strength adds your roster’s standardized player ratings. Higher is better in every category."}</p>`;
+}
+function moveDetail(impact, partner, shifts) {
   const report = data.scheduledLeague?.report;
-  if (!impact) return '<p>League simulations require a refreshed private league snapshot.</p>';
-  const context = report.tradeContext;
-  const ranks = `<p><strong>Your power rank</strong> ${place(impact.rankBefore)} → ${place(impact.rankAfter)} · ${esc(state.teams[partner])} ${place(impact.partnerBefore)} → ${place(impact.partnerAfter)}</p>`;
-  if (!context?.games) return ranks + `<p>${esc(context?.reason ?? "Matchup probabilities are unavailable.")}</p>`;
+  const context = report?.tradeContext;
+  const partnerRanks = partner ? ` · ${esc(state.teams[partner])} ${place(impact.partnerBefore)} → ${place(impact.partnerAfter)}` : "";
+  const ranks = `<p><strong>Your power rank</strong> ${place(impact.rankBefore)} → ${place(impact.rankAfter)}${partnerRanks}</p>` + categoryDetail(impact, shifts);
+  if (!context?.games) return ranks + `<p>${esc(context?.reason ?? "Scheduled matchup odds require a refreshed private league snapshot.")} Ordered by roster fit.</p>`;
   const current = report.forecast && "team-" + (report.forecast.home === report.teamId ? report.forecast.away : report.forecast.home);
+  if (!partner && !context.freeAgentSlots)
+    return ranks + "<p>Refresh the private league snapshot to include free-agent lineup eligibility. These proposals use roster fit.</p>";
   const table = impact.matchups.map(m => `<tr><th scope="row">${esc(state.teams[m.id])}${m.id === current ? " · Current opponent" : ""}</th><td>${percent(m.before)}</td><td>${percent(m.after)}</td><td>${pp(m.after == null || m.before == null ? null : m.after - m.before)}</td></tr>`).join("");
   const cats = categories.filter(([k]) => context.categories.includes(k)).map(([,name]) => name).join(", ");
   return ranks + `<table class="trade-odds"><caption>Your matchup win probability</caption><thead><tr><th>Opponent</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${table}</tbody></table>
     <p>${dateText(context.start)}–${dateText(context.end)} · 1,000 trials per opponent, starting level. Each team fields eligible players with season game logs. Lineups prioritize player rank. League scoring uses ${cats}. Ties count separately from wins.</p>`;
 }
-function moveRow({ outgoing, incoming, opponent, home, away, impact }) {
-  const key =
-    home?.category ??
-    state.cats.reduce((a, b) =>
-      incoming.z[a] - outgoing.z[a] >= incoming.z[b] - outgoing.z[b] ? a : b,
-    );
+function comparisonImpact() {
+  if (!state.moveMode) return "";
+  const move = proposalsFor(state.moveMode).find(m =>
+    m.outgoing.player.id === state.a && m.incoming.player.id === state.b);
+  if (!move) return "<p>This replacement no longer qualifies with the current settings.</p>";
+  const { outgoing, incoming, home, away, opponent, impact } = move;
+  const partner = away ? `<dt>${esc(state.teams[opponent])} gets</dt><dd>${categoryBenefit(away.category, incoming, outgoing)}.</dd>` : "";
+  return `<section class="move-detail"><h2>${opponent ? "Trade impact" : "Add/drop impact"}</h2>
+    <dl><dt>You get</dt><dd>${categoryBenefit(home.category, outgoing, incoming)}.</dd>${partner}</dl>
+    ${moveDetail(impact, opponent, home.shifts)}</section>`;
+}
+function moveRow({ outgoing, incoming, opponent, home, impact }) {
+  const key = home.category;
   const [, label] = categories.find(([id]) => id === key);
   const shooting = key === "fg" || key === "ft";
   const delta = shooting ? 0 : incoming.totals[key] - outgoing.totals[key];
@@ -351,31 +374,25 @@ function moveRow({ outgoing, incoming, opponent, home, away, impact }) {
   const compare = `data-outgoing="${esc(outgoing.player.id)}" data-compare="${esc(incoming.player.id)}"`;
   const pairing = `Replace ${esc(outgoing.player.name)} with ${esc(incoming.player.name)}. ${esc(summary)}`;
   const cells = `<span class="move-player outgoing"><strong>${esc(outgoing.player.name)}</strong><small>${playerMeta(outgoing)}</small></span>
-    <span class="move-player incoming"><strong>${esc(incoming.player.name)}</strong><small><span class="collapsed-meta">${team}</span><span class="open-meta">${playerMeta(incoming)} · <span class="move-source">${team}</span></span><span class="mobile-gain"> · ${esc(summary)}</span></small></span>
+    <span class="move-player incoming"><strong>${esc(incoming.player.name)}</strong><small>${team}<span class="mobile-gain"> · ${esc(summary)}</span></small></span>
     <span class="move-gain">${esc(summary)}</span><span class="disclosure" aria-hidden="true"></span>`;
-  if (!opponent) {
-    return `<div class="move"><button type="button" class="move-grid" ${compare} aria-label="Compare players. ${pairing}">${cells}</button></div>`;
-  }
-  return `<details class="move"><summary class="move-grid" aria-label="${pairing}">${cells}</summary>
-    <div class="move-detail"><dl><dt>You get</dt><dd>${categoryBenefit(key, outgoing, incoming)}.</dd>
-    ${away ? `<dt>${team} gets</dt><dd>${categoryBenefit(away.category, incoming, outgoing)}.</dd>` : ""}</dl>
-    ${tradeDetail(impact, opponent)}
-    <button class="link-button" ${compare}>Compare players →</button></div></details>`;
+  return `<div class="move"><button type="button" class="move-grid" ${compare} aria-label="Compare players. ${pairing}">${cells}</button></div>`;
 }
-function moveView() {
-  const trades = page === "trades";
+function proposalsFor(mode) {
+  const trades = mode === "trades";
   const league = data.scheduledLeague;
   const stored = league?.report.proposals;
   const scheduled = stored && state.end === data.asOf &&
     state.halfLife === stored.halfLifeDays && stored.freeAgentModel === freeAgentModel && state.cats.length === keys.length &&
-    (trades ? stored.powerRankingModel === powerRankingModel : stored.freeAgentsPerDrop === freeAgentsPerDrop);
+    stored.powerRankingModel === powerRankingModel && stored.moveEvaluationModel === moveEvaluationModel &&
+    (trades || stored.freeAgentsPerDrop === freeAgentsPerDrop);
   const pairs = stored?.[trades ? "trades" : "freeAgents"];
   // Older snapshots contain the verified proposals but no eligibility matrix.
   const canSwap = league && ((out, inc) => {
     if (league.ownership[inc.player.id] !== ownership(inc.player.id)) return false;
     const eligible = league.report.proposals.eligiblePairs;
     return eligible ? eligible[out.player.id]?.includes(inc.player.id)
-      : pairs.some(m => m.outgoingId === out.player.id && m.incomingId === inc.player.id);
+      : pairs?.some(m => m.outgoingId === out.player.id && m.incomingId === inc.player.id);
   });
   const leagueKeys = stored?.leagueCategories ?? league?.report.tradeContext?.categories;
   let partnerModel;
@@ -384,26 +401,36 @@ function moveView() {
     partnerModel = { categories: leagueKeys, rows: new Map(partnerRows.map(r => [r.player.id, r])) };
   }
   const moveRows = ratedById;
-  let moves = scheduled ? pairs.flatMap(m => {
-    const outgoing = moveRows.get(m.outgoingId), incoming = moveRows.get(m.incomingId);
-    if (!outgoing?.z || !incoming?.z || ownership(m.outgoingId) !== "mine" ||
-        ownership(m.incomingId) !== league.ownership[m.incomingId]) return [];
-    return [{ outgoing, incoming, gain: m.gain, ...(trades ? {
-      impact: m.impact, opponent: ownership(m.incomingId), home: { gain: m.gain, category: m.homeCategory },
-      away: { gain: m.opponentGain, category: m.opponentCategory }
-    } : {}) }];
-  }) : trades
-    ? tradeMoves(rows, ownership, state.teams, state.cats, seasonScores, canSwap, partnerModel)
-    : freeAgentMoves(rows, ownership, canSwap);
-  if (trades && league && !scheduled && moves.length) {
-    if (tradeCache?.key !== rankingCache) {
+  let moves;
+  if (scheduled) {
+    moves = pairs.flatMap(m => {
+      const outgoing = moveRows.get(m.outgoingId), incoming = moveRows.get(m.incomingId);
+      if (!outgoing?.z || !incoming?.z || ownership(m.outgoingId) !== "mine" ||
+          ownership(m.incomingId) !== league.ownership[m.incomingId]) return [];
+      return [{ outgoing, incoming, gain: m.gain, impact: m.impact,
+        home: { gain: m.gain, category: m.homeCategory, shifts: m.shifts },
+        ...(trades ? { opponent: m.partnerId, away: { gain: m.opponentGain, category: m.opponentCategory } } : {}),
+      }];
+    });
+  } else {
+    if (moveCache.get(mode)?.key !== rankingCache) {
+      const candidates = trades
+        ? tradeMoves(rows, ownership, state.teams, state.cats, seasonScores, canSwap, partnerModel)
+        : freeAgentCandidates(rows, ownership, state.cats, canSwap);
       const rosters = fantasyRosters(state.teams, state.ownership, data.players);
-      const offers = moves.map(m => ({ ...m, outgoingId: m.outgoing.player.id,
+      const offers = candidates.map(m => ({ ...m, outgoingId: m.outgoing.player.id,
         incomingId: m.incoming.player.id, partnerId: m.opponent, gain: m.home.gain }));
-      tradeCache = { key: rankingCache, offers: simulateTrades(offers, rosters, byId, state.cats, league.report.tradeContext) };
+      moves = evaluateMoves(offers, rosters, byId, state.cats, league?.report.tradeContext, mode);
+      moveCache.set(mode, { key: rankingCache, offers: moves });
+    } else {
+      moves = moveCache.get(mode).offers;
     }
-    moves = tradeCache.offers;
   }
+  return moves;
+}
+function moveView() {
+  const trades = page === "trades";
+  const moves = proposalsFor(page);
   const note = state.example
     ? '<span class="league-context">Example league</span>'
     : "";
@@ -414,8 +441,7 @@ function moveView() {
     : "";
   let empty = "";
   if (!moves.length) {
-    if (scheduled) empty = trades ? "No eligible close-value trade improves both teams’ category fit and your projected matchup odds in this update." : "No eligible free agent improves a roster spot that is open for a drop.";
-    else if (!Object.values(state.ownership).includes("mine"))
+    if (!Object.values(state.ownership).includes("mine"))
       empty = "No players are assigned to your team in this snapshot.";
     else if (!rows.some((r) => ownership(r.player.id) === "mine"))
       empty =
@@ -520,7 +546,7 @@ function listing() {
 }
 function pageContent() {
   if (moveModes.includes(page)) return moveView();
-  if (page === "compare") return matchup();
+  if (page === "compare") return matchup() + comparisonImpact();
   if (page !== "teams" && page !== "projector") return listing();
   if (page === "projector" && data.scheduledLeague && !exploreMatchup) return scheduledMatchup(data.scheduledLeague.report, state.halfLife) + '<button class="link-button" data-action="toggle-matchup">Explore another projection</button>';
   const rosters = fantasyRosters(state.teams, state.ownership, data.players);
@@ -788,6 +814,7 @@ document.addEventListener("click", async (e) => {
   if (d.page) return goPage(d.page);
   if (d.pick) return openPick(d.pick);
   if (d.choice) {
+    if (state[dialog.dataset.side] !== d.choice) state.moveMode = null;
     state[dialog.dataset.side] = d.choice;
     persist();
     render();
@@ -800,6 +827,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (d.compare) {
+    state.moveMode = d.outgoing && moveModes.includes(page) ? page : null;
     const comparisonA = d.outgoing ?? state.a;
     state.a = comparisonA === d.compare ? state.b : comparisonA;
     state.b = d.compare;
@@ -815,7 +843,7 @@ document.addEventListener("click", async (e) => {
       showDialog("How free agents are chosen", `<h3>Estimate production per game</h3>
         <p>Courtview uses every appearance this season through the latest game logs. A game ${state.halfLife} days back has half the weight of the latest date, and a game ${state.halfLife*2} days back has one-quarter. Missed games are skipped. Players need ${minimumGames} season appearances.</p>
         <h3>Protect established players</h3><p>Courtview keeps the top ${2 * Object.keys(state.teams).length} players by weighted nine-category value per game off the drop list. The latest private sync also protects players rostered in at least ${protectRosteredPercent}% of ESPN leagues. Both rules apply with a single category selected.</p>
-        <h3>Rank the upgrades</h3><p>The projected rating adds equally weighted ratings for your selected categories. Shooting uses projected makes and attempts, and fewer turnovers score higher. An add must improve the weighted per-game rating for your selected categories. Each open roster spot gets up to ${freeAgentsPerDrop} eligible upgrades, ordered by projected gain.${eligibility}</p>`);
+        <h3>Rank the upgrades</h3><p>Each replacement must improve your roster’s fit in the selected categories. Gains and losses below average count double. Courtview then simulates the same scheduled matchups as Trades. A measured move must raise your average win probability against the league. The largest increase comes first, with roster fit breaking ties and ranking moves when odds are unavailable. Each drop shows up to ${freeAgentsPerDrop} alternatives.${eligibility}</p>`);
       break;
     }
     case "toggle-matchup":

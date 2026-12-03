@@ -3,21 +3,35 @@ const epsilon = 1e-10;
 export const freeAgentsPerDrop = 5;
 export const maxTradeGap = 0.25;
 
-export function freeAgentMoves(rows, owner, canSwap) {
-  const mine = rows.filter((row) => owner(row.player.id) === "mine" && !row.protectedDrop);
-  const free = rows.filter((row) => owner(row.player.id) === "free");
+export const moveEvaluationModel = "roster-fit-and-matchups-v1";
+
+export function freeAgentCandidates(rows, owner, selected, canSwap) {
+  const mine = rows.filter(row => owner(row.player.id) === "mine");
+  const free = rows.filter(row => owner(row.player.id) === "free");
+  const totals = Object.fromEntries(selected.map(key => [
+    key, mine.reduce((sum, row) => sum + row.z[key], 0),
+  ]));
   const moves = [];
   for (const outgoing of mine) {
-    let count = 0;
+    if (outgoing.protectedDrop) continue;
     for (const incoming of free) {
-      const gain = incoming.score - outgoing.score;
-      if (gain <= epsilon) break;
       if (canSwap && !canSwap(outgoing, incoming)) continue;
-      moves.push({ outgoing, incoming, gain });
-      if (++count === freeAgentsPerDrop) break;
+      const home = swapImpact(totals, outgoing, incoming, selected);
+      if (home.gain > epsilon) moves.push({ outgoing, incoming, home, gain: home.gain });
     }
   }
   return moves.sort((a, b) => b.gain - a.gain);
+}
+
+export function limitFreeAgents(moves) {
+  const counts = new Map();
+  return moves.filter(move => {
+    const id = move.outgoingId ?? move.outgoing.player.id;
+    const count = counts.get(id) ?? 0;
+    if (count >= freeAgentsPerDrop) return false;
+    counts.set(id, count + 1);
+    return true;
+  });
 }
 
 // A below-average category earns double credit until it reaches pool average.
@@ -29,17 +43,19 @@ function swapImpact(teamTotals, outgoing, incoming, selected) {
   let gain = 0,
     bestGain = 0,
     category;
+  const shifts = {};
   for (const key of selected) {
     const before = teamTotals[key];
-    const change =
-      fit(before - outgoing.z[key] + incoming.z[key]) - fit(before);
+    const after = before - outgoing.z[key] + incoming.z[key];
+    shifts[key] = { before, after };
+    const change = fit(after) - fit(before);
     gain += change;
     if (change > bestGain) {
       bestGain = change;
       category = key;
     }
   }
-  return { gain, category };
+  return { gain, category, shifts };
 }
 
 export function tradeMoves(

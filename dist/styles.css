@@ -350,11 +350,7 @@ button.move-grid {
   min-height: 46px;
   list-style: none;
 }
-.move summary::-webkit-details-marker {
-  display: none;
-}
-.move > .move-grid:hover,
-.move[open] {
+.move > .move-grid:hover {
   background: #f1efe8;
 }
 .move > .move-grid:focus-visible {
@@ -376,18 +372,6 @@ button.move-grid {
 }
 .incoming strong {
   font-weight: 700;
-}
-.open-meta,
-.move[open] .collapsed-meta,
-.move[open] .mobile-gain {
-  display: none;
-}
-.move[open] .open-meta {
-  display: inline;
-}
-.move-source {
-  display: inline-block;
-  max-width: 100%;
 }
 .move-player small {
   font-family: var(--text);
@@ -414,11 +398,8 @@ button.move-grid {
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(-45deg);
 }
-.move[open] .disclosure {
-  transform: rotate(45deg);
-}
 .move-detail {
-  margin: 0 8px 0 0;
+  margin: 20px 0 0;
   border-left: 2px solid var(--accent);
   padding: 2px 10px 6px;
   font-size: 14px;

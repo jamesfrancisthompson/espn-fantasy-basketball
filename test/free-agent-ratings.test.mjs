@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { freeAgentRatings, rateInputs } from "../dist/free-agent-ratings.js";
-import { freeAgentMoves } from "../dist/moves.js";
+import { freeAgentCandidates, limitFreeAgents } from "../dist/moves.js";
 
 const line = (day, pts, blk = 0) => [
   day,
@@ -71,7 +71,7 @@ test("Blocks targeting honors both all-category and market protections and recen
     "market",
   ]);
   const owner = (id) => (["add", "faded"].includes(id) ? "free" : "mine");
-  const proposals = freeAgentMoves(rows, owner);
+  const proposals = limitFreeAgents(freeAgentCandidates(rows, owner, ["blk"]));
   assert.deepEqual(
     proposals.map((m) => [m.outgoing.player.id, m.incoming.player.id]),
     [["drop", "add"]],
@@ -88,6 +88,6 @@ test("half-life changes category averages and rank without an appearance cutoff"
   assert.equal(rank(7)[0].player.id, "rising");
   assert.equal(rank(90)[0].player.id, "steady");
   assert.equal(rank(7).length, 2);
-  const gains = freeAgentMoves(rank(7), id => id === "rising" ? "free" : "mine");
+  const gains = freeAgentCandidates(rank(7), id => id === "rising" ? "free" : "mine", ["blk"]);
   assert.equal(gains.length, 1);
 });
