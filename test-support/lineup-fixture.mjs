@@ -77,6 +77,8 @@ export function lineupFixture(dir) {
     join(dir, "schedule.json"),
     JSON.stringify({
       season: "2026–27",
+      source: "Fixture calendar",
+      asOf: "2026-12-01",
       start: "2026-10-19",
       end: "2027-04-11",
       games: [
