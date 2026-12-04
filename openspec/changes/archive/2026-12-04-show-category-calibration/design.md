@@ -1,0 +1,1 @@
+Use the feed’s graded counts and sums for the current report. Render the overall table first and give each published category a native disclosure labeled with its full name. Use the same band formatter for both. A populated band can have a measured win rate of zero. An empty band has a count of zero and no mean or win rate.
