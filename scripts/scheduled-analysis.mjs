@@ -35,6 +35,7 @@ import { powerRankingModel } from "../dist/power-rankings.js";
 import { evaluateMoves } from "../dist/trade-simulation.js";
 import {
   buildForecasts,
+  periodDates,
   transactionDates,
   tradeContext,
 } from "./league-forecasts.mjs";
@@ -119,7 +120,7 @@ export async function analyze({
     period,
     projections,
   );
-  const { forecasts, notices } = buildForecasts(
+  const { forecasts, notices, context: lineupContext } = buildForecasts(
     league,
     season,
     schedule,
@@ -221,6 +222,8 @@ export async function analyze({
         name,
         ranks,
       })),
+      lineupPeriod: periodDates(league, schedule),
+      lineupContext,
       forecast: forecast && {
         halfLifeDays,
         predictionsByHalfLife,

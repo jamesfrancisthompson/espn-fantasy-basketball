@@ -246,6 +246,26 @@ struct OfflineApp {
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
+                if (expectedLeague.lineupContext && expectedLeague.forecast) {
+                    const panel = document.querySelector('.projection-players');
+                    if (panel.querySelectorAll('.lineup-grid section').length !== 2)
+                        throw Error('Missing matchup lineup');
+                    panel.open = true;
+                    const starter = [...panel.querySelectorAll('input:checked')].find(el =>
+                        parseInt(el.closest('label').querySelector('b').textContent) > 0);
+                    if (starter) {
+                        const id = starter.dataset.projectPlayer;
+                        const row = () => [...document.querySelectorAll('.projection-players input')]
+                            .find(el => el.dataset.projectPlayer === id);
+                        const before = row().closest('label').querySelector('small').textContent;
+                        starter.click();
+                        if (row().checked || row().closest('label').querySelector('b').textContent !== '0 left')
+                            throw Error('Sitting a starter left a counted game');
+                        row().click();
+                        if (row().closest('label').querySelector('small').textContent !== before)
+                            throw Error('Restoring availability changed counted dates');
+                    }
+                }
                 document.querySelector('[data-action=toggle-matchup]').click();
                 document.querySelector('[data-action=toggle-matchup]').click();
                 document.querySelector('[data-page=teams]').click();
