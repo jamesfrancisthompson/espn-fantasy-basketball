@@ -1,5 +1,6 @@
 import { esc, statText } from "./format.js";
 import { categories } from "./model.js";
+import { halfLifeDays } from "./recency.js";
 
 const percent = (x) => (100 * x).toFixed(1) + "%";
 const labels = Object.fromEntries(categories.map(([k, label]) => [k, label]));
@@ -97,7 +98,7 @@ function backtestTable({ pending, metrics, bands, flags = [] }) {
   return (
     "<p>" +
     esc(pending) +
-    " archived matchups awaiting final results.</p>" +
+    (pending === 1 ? " archived matchup" : " archived matchups") + " awaiting final results.</p>" +
     flags
       .map(
         (f) =>
@@ -144,6 +145,8 @@ export function scheduledMatchup(report, halfLife) {
   const prediction = current?.halfLifeDays === halfLife
     ? current.prediction : current?.predictionsByHalfLife?.[halfLife];
   const forecast = prediction ? { ...current, prediction } : null;
+  const leagueWindow = halfLife === halfLifeDays;
+  const evaluation = leagueWindow ? report.evaluation : report.evaluation.byHalfLife?.[halfLife];
   return (
     '<section class="panel">' +
     forecastTable({ ...report, forecast }) +
@@ -151,7 +154,8 @@ export function scheduledMatchup(report, halfLife) {
     report.notices.map((n) => "<p>" + esc(n) + "</p>").join("") +
     '</section>' + scoreboardsView(report) +
     '<details class="panel scorelines"><summary>Forecast backtesting</summary>' +
-    backtestTable(report.evaluation) +
+    "<p>" + esc(halfLife) + "-day half-life · " + (leagueWindow ? "League matchups" : "Your matchups") + "</p>" +
+    (evaluation ? backtestTable(evaluation) : "<p>No archived forecasts for this half-life yet.</p>") +
     "</details>"
   );
 }

@@ -4,7 +4,9 @@ export function initArchive(db) {
   db.exec(`PRAGMA busy_timeout=10000;
     CREATE TABLE IF NOT EXISTS observations (at TEXT PRIMARY KEY, snapshot TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS forecasts (id INTEGER PRIMARY KEY, at TEXT NOT NULL, model INTEGER NOT NULL,
-      home INTEGER NOT NULL, away INTEGER NOT NULL, inputs TEXT NOT NULL, prediction TEXT NOT NULL, baseline TEXT NOT NULL, result TEXT);`);
+      home INTEGER NOT NULL, away INTEGER NOT NULL, inputs TEXT NOT NULL, prediction TEXT NOT NULL, baseline TEXT NOT NULL, result TEXT);
+    CREATE TABLE IF NOT EXISTS forecast_windows (half_life INTEGER NOT NULL, matchup_id INTEGER NOT NULL REFERENCES forecasts(id),
+      inputs TEXT NOT NULL, prediction TEXT NOT NULL, baseline TEXT NOT NULL, PRIMARY KEY(half_life, matchup_id));`);
 }
 
 export function recordRun(db, at, snapshotJson, forecasts, schedule, today) {
@@ -13,8 +15,10 @@ export function recordRun(db, at, snapshotJson, forecasts, schedule, today) {
   const insert = db.prepare(
     "INSERT OR IGNORE INTO forecasts VALUES (?,?,2,?,?,?,?,?,NULL)",
   );
-  for (const f of forecasts)
-    insert.run(
+  const insertWindow = db.prepare(`INSERT INTO forecast_windows
+    (half_life, matchup_id, inputs, prediction, baseline) VALUES (?, ?, ?, ?, ?)`);
+  for (const f of forecasts) {
+    const { changes } = insert.run(
       f.id,
       at,
       f.home,
@@ -23,6 +27,12 @@ export function recordRun(db, at, snapshotJson, forecasts, schedule, today) {
       JSON.stringify(f.prediction),
       JSON.stringify(f.baseline),
     );
+    // A later observation cannot supply a missing forecast at the original cutoff.
+    if (!changes) continue;
+    for (const [days, variant] of Object.entries(f.variants ?? {}))
+      insertWindow.run(Number(days), f.id, JSON.stringify(variant.input),
+        JSON.stringify(variant.prediction), JSON.stringify(variant.baseline));
+  }
   const finished = new Map(
     schedule
       .filter((m) => ["HOME", "AWAY", "TIE"].includes(m.winner))
@@ -70,6 +80,19 @@ export function brier(counts, n, actual) {
   );
 }
 export function backtest(db) {
+  const league = grade(db.prepare("SELECT prediction,baseline,result FROM forecasts").iterate());
+  const byHalfLife = {};
+  // The offline replay opens older archives read-only, without running initArchive.
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='forecast_windows'").get()) {
+    const samples = db.prepare(`SELECT w.prediction, w.baseline, f.result FROM forecast_windows w
+      JOIN forecasts f ON f.id = w.matchup_id WHERE w.half_life = ?`);
+    for (const { half_life } of db.prepare("SELECT DISTINCT half_life FROM forecast_windows").all())
+      byHalfLife[half_life] = grade(samples.iterate(half_life));
+  }
+  return { ...league, byHalfLife };
+}
+
+function grade(rows) {
   const newBands = () =>
     Array.from({ length: 5 }, (_, i) => ({
       lower: i / 5,
@@ -92,9 +115,7 @@ export function backtest(db) {
     m.model += brier(counts, trials, result);
     m.baseline += base === result ? 0 : 2;
   }
-  for (const row of db
-    .prepare("SELECT prediction,baseline,result FROM forecasts")
-    .iterate()) {
+  for (const row of rows) {
     if (!row.result) {
       pending++;
       continue;
@@ -138,15 +159,23 @@ export function backtest(db) {
 // Replay stored model inputs offline. Grade issued predictions by default so a
 // future model change cannot silently rewrite the original performance record.
 export function replay(db, simulate) {
+  const evaluation = backtest(db);
+  const league = checkReplay(db.prepare("SELECT inputs,prediction FROM forecasts").iterate(), simulate);
+  for (const [days, window] of Object.entries(evaluation.byHalfLife)) {
+    const rows = db.prepare("SELECT inputs,prediction FROM forecast_windows WHERE half_life = ?").iterate(Number(days));
+    Object.assign(window, checkReplay(rows, simulate));
+  }
+  return { ...league, ...evaluation };
+}
+
+function checkReplay(rows, simulate) {
   let checked = 0,
     changed = 0;
-  for (const row of db
-    .prepare("SELECT inputs,prediction FROM forecasts")
-    .iterate()) {
+  for (const row of rows) {
     const { a, b, categories } = JSON.parse(row.inputs);
     const prediction = simulate(a, b, categories);
     checked++;
     if (JSON.stringify(prediction) !== row.prediction) changed++;
   }
-  return { checked, changed, ...backtest(db) };
+  return { checked, changed };
 }
