@@ -281,16 +281,9 @@ function searchField(placeholder, id = "list-search") {
   );
 }
 function playerName(p, ownerLabel) {
-  return (
-    "<b>" +
-    esc(p.name) +
-    "</b><small>" +
-    esc(p.team) +
-    " · " +
-    esc(p.pos) +
-    (ownerLabel ? " · " + esc(ownerLabel) : "") +
-    "</small>"
-  );
+  const details = [p.team, p.pos, ownerLabel];
+  if (!p.games.length) details.push("No game logs");
+  return "<b>" + esc(p.name) + "</b><small>" + details.filter(Boolean).map(esc).join(" · ") + "</small>";
 }
 function categoryBenefit(key, outgoing, incoming) {
   const [, , name] = categories.find(([k]) => k === key);

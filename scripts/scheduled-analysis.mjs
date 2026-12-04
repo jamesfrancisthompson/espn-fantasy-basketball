@@ -147,6 +147,13 @@ export async function analyze({
           : "other",
     ]),
   );
+  const privatePlayers = [...season.players];
+  for (const [id, entry] of index.entries) {
+    if (Object.hasOwn(assigned, id)) continue;
+    const name = entry.playerPoolEntry.player.fullName?.trim() || "ESPN player " + id;
+    privatePlayers.push({ id, name, team: "", pos: "", games: [] });
+    assigned[id] = teamKey(index.owners.get(id));
+  }
   const appTeams = Object.fromEntries(
     [...index.teams.keys()].map((id) => [
       teamKey(id),
@@ -240,6 +247,7 @@ export async function analyze({
       "season.json",
       JSON.stringify({
         ...season,
+        players: privatePlayers,
         scheduledLeague: { teams: appTeams, ownership: assigned, report },
       }),
     );

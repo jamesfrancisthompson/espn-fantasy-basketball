@@ -16,13 +16,15 @@ const players = [1, 2, 3, 4, 5].map(id => ({
 const sample = { season, asOf, source, players, raterPlayerIds: players.map(player => player.id) };
 const schedule = { season, asOf, source, start: asOf, end: "2026-12-07", games: [["2026-12-03", "NYK", "BOS"]] };
 const scheduledLeague = {
-  teams: { mine: "Web test team" }, ownership: {},
+  teams: { mine: "Web test team" }, ownership: { "6": "mine" },
   report: { team: "Web test team", at: new Date(Date.now() - 2 * 86400000).toISOString(), proposals: {} },
 };
+const rookie = { id: "6", name: "Rookie <Six>", team: "", pos: "", games: [] };
+const privateSeason = { ...sample, players: [...players, rookie], scheduledLeague };
 for (const [file, data] of [
   ["data/season.json", sample],
   ["data/schedule.json", schedule],
-  ["snapshot.json", { season: { ...sample, scheduledLeague }, schedule }],
+  ["snapshot.json", { season: privateSeason, schedule }],
 ]) {
   await writeFile(join(directory, file), JSON.stringify(data), { flag: "wx" });
 }
