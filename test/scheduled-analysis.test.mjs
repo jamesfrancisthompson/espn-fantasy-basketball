@@ -146,6 +146,7 @@ test("daily league run archives the original forecast, preserves output on failu
   assert.equal(appData.scheduledLeague.report.team, "Club <1>");
   assert.equal(appData.scheduledLeague.ownership["1"], "mine");
   assert.equal(appData.scheduledLeague.ownership["4"], "other");
+  assert.deepEqual(appData.scheduledLeague.waiverPlayerIds, ["4"]);
   fail = true;
   await assert.rejects(() => run("2026-12-03"), /403/);
   assert.equal(readFileSync(first.seasonPath, "utf8"), savedSeason);
@@ -181,6 +182,24 @@ test("daily league run archives the original forecast, preserves output on failu
   } finally {
     db.close();
   }
+
+  await t.test("waiver status follows the transaction pool on each sync", async () => {
+    for (const [status, ownership] of [["FREEAGENT", "free"], ["UNAVAILABLE", "other"]]) {
+      pool[3].status = status;
+      const result = await run("2026-12-09");
+      const { scheduledLeague } = JSON.parse(readFileSync(result.seasonPath, "utf8"));
+      assert.deepEqual(scheduledLeague.waiverPlayerIds, []);
+      assert.equal(scheduledLeague.ownership["4"], ownership);
+    }
+    const claimed = pool[3];
+    claimed.status = "ONTEAM";
+    claimed.onTeamId = 2;
+    teams[1].roster.entries.push({ playerId: claimed.id, lineupSlotId: 12, playerPoolEntry: claimed });
+    const result = await run("2026-12-09");
+    const { scheduledLeague } = JSON.parse(readFileSync(result.seasonPath, "utf8"));
+    assert.deepEqual(scheduledLeague.waiverPlayerIds, []);
+    assert.equal(scheduledLeague.ownership["4"], "team-2");
+  });
 
   await t.test("a rostered player stays identifiable through a trade and a first appearance", async () => {
     const rookie = { ...pool[0], id: 6, onTeamId: 1, player: { ...pool[0].player, fullName: "Rookie <Six>" } };

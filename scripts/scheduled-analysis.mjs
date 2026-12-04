@@ -199,6 +199,9 @@ export async function analyze({
       ),
       proposals,
     };
+    const waiverPlayerIds = Object.keys(assigned).filter(
+      id => assigned[id] === "other" && snapshot.availability[id] === "WAIVERS",
+    );
     recordRun(db, at, snapshot, forecasts, league.schedule, today);
     const evaluation = backtest(db);
     const powerRankingTest = comparePowerForecasts(
@@ -248,7 +251,7 @@ export async function analyze({
       JSON.stringify({
         ...season,
         players: privatePlayers,
-        scheduledLeague: { teams: appTeams, ownership: assigned, report },
+        scheduledLeague: { teams: appTeams, ownership: assigned, waiverPlayerIds, report },
       }),
     );
     write("schedule.json", JSON.stringify(schedule));

@@ -22,8 +22,10 @@ struct OfflineApp {
                 const season = { ...courtviewResources.season, source: 'Hosted verification' };
                 if (window.rosterTime) {
                     season.players = [...season.players, {id:'test-rookie', name:'Rookie <Six>', team:'', pos:'', games:[]}];
+                    const [waiver, unknown] = season.players;
                     season.scheduledLeague = {
-                        teams: {mine: 'Fixture team'}, ownership: {'test-rookie':'mine'},
+                        teams: {mine: 'Fixture team'}, ownership: {'test-rookie':'mine', [waiver.id]:'other', [unknown.id]:'other'},
+                        waiverPlayerIds: [waiver.id],
                         report: {team: 'Fixture team', at: window.rosterTime, proposals: {}}
                     };
                 }
@@ -256,6 +258,16 @@ struct OfflineApp {
                 rookie.click();
                 if (![...document.querySelectorAll('.comparison-table tbody tr')].every(row => row.cells[1].textContent === '—'))
                     throw Error('Unexpected stats for a player without games');
+                const [waiverId, unknownId] = globalThis.courtviewResources
+                    ? courtviewResources.season.players.slice(0, 2).map(p => p.id) : ['1', '2'];
+                document.querySelector('[data-pick=b]').click();
+                const choice = id => [...document.querySelectorAll('[data-choice]')].find(el => el.dataset.choice === id);
+                if (!choice(unknownId)?.textContent.includes('Availability unknown') || !choice(waiverId)?.textContent.includes('On waivers'))
+                    throw Error('Incorrect player availability in the picker');
+                choice(waiverId).click();
+                if (!document.querySelector('[data-pick=b]').textContent.includes('On waivers') ||
+                    !document.querySelector('.move-detail').textContent.includes('This player is on waivers.'))
+                    throw Error('Missing waiver status in comparison');
                 """, arguments: ["team": team], in: nil, contentWorld: .page)
         }
         try await checkRosterCoverage(in: offline, team: "Fixture team")
@@ -265,6 +277,12 @@ struct OfflineApp {
             try await waitFor("document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Web test team')", in: browser)
             _ = try await browser.evaluateJavaScript("document.querySelector('[data-page=rankings]').click()")
             try await waitFor("document.querySelector('.list-table') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: browser)
+            _ = try await browser.evaluateJavaScript("""
+                for (const [id, label] of [['1','On waivers'], ['2','Availability unknown'], ['3','Free agent']]) {
+                    const row = document.querySelector('[data-compare="' + id + '"]')?.closest('tr');
+                    if (row?.cells[4].textContent !== label) throw Error('Incorrect availability in rankings for ' + id);
+                }
+                """)
             try await checkRosterCoverage(in: browser, team: "Web test team")
         }
         if CommandLine.arguments.count > 2 {
