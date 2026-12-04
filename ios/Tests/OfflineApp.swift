@@ -213,6 +213,11 @@ struct OfflineApp {
             window.dispatchEvent(new Event('courtview-active'));
             """)
         try await waitFor("feedRequests === 2 && document.querySelector('#feed-status').textContent.includes('Last checked')", in: cached)
+        _ = try await cached.evaluateJavaScript("""
+            window.rosterTime = '2026-11-01T00:30:00';
+            document.querySelector('[data-action=refresh-feed]').click();
+            """)
+        try await waitFor("document.querySelector('#roster-status')?.textContent === 'Roster freshness unknown' && !document.querySelector('footer').textContent.includes('Invalid Date')", in: cached)
         // Simulate a daily boundary without changing the snapshot or navigating.
         _ = try await cached.evaluateJavaScript("""
             const synced = new Date().getTime() - 3 * 86400000;
@@ -224,8 +229,11 @@ struct OfflineApp {
         try await waitFor("document.querySelector('#roster-status')?.textContent === 'Current roster'", in: cached)
         _ = try await cached.evaluateJavaScript("Date.now = () => expires; void 0")
         try await waitFor("document.querySelector('#roster-status').textContent === 'Stale roster'", in: cached)
-        _ = try await cached.evaluateJavaScript("document.querySelector('[data-action=refresh-feed]').click()")
-        try await waitFor("feedRequests === 6 && document.querySelector('#feed-status').textContent.includes('Last checked') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: cached)
+        _ = try await cached.evaluateJavaScript("""
+            const previousRequests = feedRequests;
+            document.querySelector('[data-action=refresh-feed]').click();
+            """)
+        try await waitFor("feedRequests === previousRequests + 2 && document.querySelector('#feed-status').textContent.includes('Last checked') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: cached)
         _ = try await cached.evaluateJavaScript("localStorage.setItem('verifyOffline', '1')")
         let offline = try await openApp()
         try await waitFor("feedRequests > 0 && document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Fixture team')", in: offline)

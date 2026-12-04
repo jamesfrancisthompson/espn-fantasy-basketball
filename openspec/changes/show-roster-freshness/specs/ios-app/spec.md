@@ -17,5 +17,5 @@ The shared web and iOS interface SHALL identify the active roster above each ana
 - **AND** fetching the same older snapshot again does not reset its age
 
 #### Scenario: Uncertain sync time
-- **WHEN** the scheduled roster's sync timestamp is missing, invalid or in the future
+- **WHEN** the scheduled roster's sync timestamp is missing, invalid, lacks a time zone or is in the future
 - **THEN** the analysis reports unknown freshness

@@ -31,7 +31,7 @@ To enable automatic updates, run the daily collector described below and publish
 
 The app checks on launch and when it returns to the foreground if the last successful check was at least six hours ago. **Refresh now** checks immediately. It saves both snapshots together and opens offline with the latest usable pair. Data Manager shows the check time and the date covered by the game logs. Imported game logs stay active until you choose **Use synced game logs**.
 
-Each screen labels the active roster. **Example league** uses sample assignments. **Current roster** means the last league sync was less than 24 hours ago. At 24 hours the label changes to **Stale roster**, including offline. The footer shows the team and sync time. A missing, unreadable or future timestamp shows **Roster freshness unknown**. Downloading an old snapshot again preserves its original sync time.
+Each screen labels the active roster. **Example league** uses sample assignments. **Current roster** means the last league sync was less than 24 hours ago. At 24 hours the label changes to **Stale roster**, including offline. The footer shows the team and sync time. A missing, unreadable, future or timezone-free timestamp shows **Roster freshness unknown**. Downloading an old snapshot again preserves its original sync time.
 
 ## Team analysis
 

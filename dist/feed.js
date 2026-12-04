@@ -3,7 +3,9 @@ import { usableSchedule } from "./league.js";
 
 export function rosterFreshness(report, now = Date.now()) {
   if (!report) return { label: "Example league" };
-  const syncedAt = typeof report.at === "string" ? Date.parse(report.at) : NaN;
+  const at = report.at;
+  const hasTimeZone = typeof at === "string" && /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(at);
+  const syncedAt = hasTimeZone && validDate(at.slice(0, 10)) ? Date.parse(at) : NaN;
   if (!Number.isFinite(syncedAt)) return { label: "Roster freshness unknown" };
   if (syncedAt > now) return { label: "Roster freshness unknown", syncedAt, nextChange: syncedAt };
   const expires = syncedAt + 24 * 60 * 60 * 1000;

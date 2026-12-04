@@ -17,7 +17,10 @@ test("a private roster ages exactly 24 hours after sync across a clock change", 
 
 test("example and uncertain roster timestamps have distinct labels", () => {
   assert.equal(rosterFreshness(undefined, syncedAt).label, "Example league");
-  for (const value of [undefined, null, "", "unavailable", 10]) {
+  for (const value of [
+    undefined, null, "", "unavailable", 10, "2026-11-01", "2026-11-01T00:30:00",
+    "2026-02-30T12:00:00Z",
+  ]) {
     assert.deepEqual(rosterFreshness({ at: value }, syncedAt), { label: "Roster freshness unknown" });
   }
   assert.deepEqual(rosterFreshness({ at }, syncedAt - 1), {
