@@ -1,0 +1,1 @@
+Use the matchup sides and scoring settings from the same ESPN response as the forecast. Carry recorded shooting makes and attempts and keep ESPN’s final category decisions, including ties. Store these compact records in the private report on each sync so corrections and offline viewing work. Personal projections remain available separately.

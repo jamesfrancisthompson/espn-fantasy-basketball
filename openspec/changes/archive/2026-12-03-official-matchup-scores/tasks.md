@@ -1,0 +1,3 @@
+- [x] 1. Publish and display official current and completed matchup scores.
+- [x] 2. Verify roster changes, benching, missing data, shooting and ties against fixtures and the configured scoreboard.
+- [x] 3. Verify the packaged interface and archive the change.

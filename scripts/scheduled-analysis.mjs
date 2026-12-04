@@ -38,6 +38,7 @@ import {
   transactionDates,
   tradeContext,
 } from "./league-forecasts.mjs";
+import { teamScoreboards } from "./league-scoreboard.mjs";
 import { comparePowerForecasts } from "./power-ranking-evaluation.mjs";
 import { initArchive, recordRun, backtest } from "./league-backtest.mjs";
 
@@ -206,6 +207,7 @@ export async function analyze({
     );
     const report = {
       powerRankingTest,
+      scoreboards: teamScoreboards(league, schedule, teamId),
       at,
       team: names[teamId],
       teamId,

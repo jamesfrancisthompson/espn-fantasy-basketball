@@ -45,23 +45,24 @@ export function periodDates(
   };
 }
 
+export function recordedStat(side, id) {
+  const table = side.cumulativeScore?.scoreByStat;
+  const value = table?.[id]?.score;
+  if (Number.isFinite(value)) return value;
+  if (id === statId.reb && Number.isFinite(table?.[4]?.score) && Number.isFinite(table?.[5]?.score))
+    return table[4].score + table[5].score;
+  return null;
+}
+
 function actualScore(side, categories, firstDay) {
-  const table = side.cumulativeScore?.scoreByStat ?? {};
-  const score = (key) => table[statId[key]]?.score;
+  const emptyOpeningScore = firstDay && !Object.keys(side.cumulativeScore?.scoreByStat ?? {}).length;
   const actual = {};
   for (const key of boxScoreKeys) {
-    let value = score(key);
-    if (
-      key === "reb" &&
-      value == null &&
-      Number.isFinite(table[4]?.score) &&
-      Number.isFinite(table[5]?.score)
-    )
-      value = table[4].score + table[5].score;
+    const value = recordedStat(side, statId[key]);
     const category = ["fgm", "fga", "ftm", "fta"].includes(key)
       ? key.slice(0, 2)
       : key;
-    if (!Number.isFinite(value) && categories.includes(category) && !firstDay)
+    if (!Number.isFinite(value) && categories.includes(category) && !emptyOpeningScore)
       return null;
     actual[key] = value ?? 0;
   }
