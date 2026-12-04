@@ -31,6 +31,8 @@ To enable automatic updates, run the daily collector described below and publish
 
 The app checks on launch and when it returns to the foreground if the last successful check was at least six hours ago. **Refresh now** checks immediately. It saves both snapshots together and opens offline with the latest usable pair. Data Manager shows the check time and the date covered by the game logs. Imported game logs stay active until you choose **Use synced game logs**.
 
+Each screen labels the active roster. **Example league** uses sample assignments. **Current roster** means the last league sync was less than 24 hours ago. At 24 hours the label changes to **Stale roster**, including offline. The footer shows the team and sync time. A missing, unreadable, future or timezone-free timestamp shows **Roster freshness unknown**. Downloading an old snapshot again preserves its original sync time.
+
 ## Team analysis
 
 **Power Rankings** simulates 1,000 weeks against every other eligible roster using the Matchup player model and selected half-life. Each player with game history gets three starts. Your matchup score averages the results against those opponents, with one point for winning more selected categories and half a point for a tie. The highest score ranks first. Select a category to sort by its simulated score. A team needs usable data for every selected category and a comparable opponent to receive an overall rank. Trade previews use the same draws before and after the swap.
