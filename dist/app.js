@@ -2,7 +2,7 @@ import { freeAgentModel, weightedPlayerRows, playerRatings, minimumGames, protec
 import { powerRankingModel } from "./power-rankings.js";
 import { evaluateMoves } from "./trade-simulation.js";
 import { halfLifeDays, halfLifeOptions } from "./recency.js";
-import { downloadPair, feedDirectory, validatePair } from "./feed.js";
+import { downloadPair, feedDirectory, rosterFreshness, validatePair } from "./feed.js";
 import { scheduledMatchup, powerRankingTestView } from "./scheduled-matchup.js";
 import { loadBrowserPair, readSnapshot } from "./resources.js";
 import {
@@ -473,9 +473,6 @@ function proposalsFor(mode) {
 function moveView() {
   const trades = page === "trades";
   const moves = proposalsFor(page);
-  const note = state.example
-    ? '<span class="league-context">Example league</span>'
-    : "";
   const list = moves.length
     ? `<div class="move-columns move-grid"><span>Replace</span><span>${trades ? "Get in trade" : "Add free agent"}</span><span class="gain-column">Your gain</span></div>
     <div id="move-list">${moves.slice(0, moveBatch).map(moveRow).join("")}</div>
@@ -513,7 +510,7 @@ function moveView() {
   displayedMoves = moves;
   const method = '<button class="league-context" data-action="free-agent-method" aria-haspopup="dialog">How we choose</button>';
   const tradeMethod = trades ? `<details class="explain"><summary>How suggestions are chosen</summary><p>Players must be within ${maxTradeGap} in half-life-weighted average nine-category z-score. Your roster must improve in your selected categories. The partner’s fit uses league scoring categories when available. Gains in below-average categories count double until they reach average. Consider each offer separately. Simulated offers must raise your average win probability against the league. The largest increase comes first. Where probabilities are unavailable, offers are ordered by category fit. Positions are shown for checking lineup fit.</p></details>` : "";
-  return `<div class="move-tools">${selector}${note}${trades ? "" : method}</div>${list || `<div class="empty">${empty}</div>`}${tradeMethod}`;
+  return `<div class="move-tools">${selector}${trades ? "" : method}</div>${list || `<div class="empty">${empty}</div>`}${tradeMethod}`;
 }
 function listTools() {
   return '<div class="list-tools">' + searchField("Search players…") + '</div>';
@@ -597,10 +594,31 @@ function pageContent() {
     : (data.scheduledLeague ? '<button class="link-button" data-action="toggle-matchup">Current ESPN matchup</button>' : "") +
         projectorView(state, rosters, byId, schedule, data.season);
 }
+let rosterTimer;
+function updateRosterStatus() {
+  clearTimeout(rosterTimer);
+  const status = document.getElementById("roster-status");
+  if (!status) return;
+  const report = data.scheduledLeague?.report;
+  const now = Date.now();
+  const { label, syncedAt, nextChange } = rosterFreshness(report, now);
+  status.textContent = label;
+  status.classList.toggle("stale", label === "Stale roster");
+  const sync = document.getElementById("roster-sync");
+  if (sync) {
+    sync.textContent = report.team + " · ";
+    if (syncedAt !== undefined) sync.textContent += "Synced " + new Date(syncedAt).toLocaleString() + " · ";
+  }
+  if (nextChange !== undefined) {
+    // A clock far behind the feed can exceed the browser's maximum timer delay.
+    rosterTimer = setTimeout(updateRosterStatus, Math.min(nextChange - now, 2_147_483_647));
+  }
+}
 function renderAnalysis() {
   rankings();
-  document.getElementById("main").innerHTML = pageContent() +
-    `<footer>${data.scheduledLeague ? esc(data.scheduledLeague.report.team) + " · Synced " + esc(new Date(data.scheduledLeague.report.at).toLocaleString()) + " · " : ""}${esc(data.season)} · <button data-action="data">Game logs through ${dateText(data.asOf, true)}</button></footer>`;
+  document.getElementById("main").innerHTML = '<p id="roster-status" role="status"></p>' + pageContent() +
+    `<footer>${data.scheduledLeague ? '<span id="roster-sync"></span>' : ""}${esc(data.season)} · <button data-action="data">Game logs through ${dateText(data.asOf, true)}</button></footer>`;
+  updateRosterStatus();
 }
 function render() {
   if (moveModes.includes(page)) lastMoveMode = page;
@@ -1066,6 +1084,11 @@ async function init() {
   }
   if (page === "projector") render();
   if (storageMessage) notify(storageMessage);
+  window.addEventListener("courtview-active", updateRosterStatus);
+  window.addEventListener("pageshow", updateRosterStatus);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) updateRosterStatus();
+  });
   if (offlineBundle) {
     const check = () => refreshFeed(feedURL);
     window.addEventListener("courtview-active", check);

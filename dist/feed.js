@@ -1,6 +1,17 @@
 import { validDate, validateData } from "./model.js";
 import { usableSchedule } from "./league.js";
 
+export function rosterFreshness(report, now = Date.now()) {
+  if (!report) return { label: "Example league" };
+  const syncedAt = typeof report.at === "string" ? Date.parse(report.at) : NaN;
+  if (!Number.isFinite(syncedAt)) return { label: "Roster freshness unknown" };
+  if (syncedAt > now) return { label: "Roster freshness unknown", syncedAt, nextChange: syncedAt };
+  const expires = syncedAt + 24 * 60 * 60 * 1000;
+  return now < expires
+    ? { label: "Current roster", syncedAt, nextChange: expires }
+    : { label: "Stale roster", syncedAt };
+}
+
 export function feedDirectory(value) {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)

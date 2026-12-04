@@ -18,7 +18,12 @@ struct OfflineApp {
             window.feedRequests = 0;
             window.fetch = async url => {
                 window.feedRequests++;
+                if (localStorage.getItem('verifyOffline')) throw Error('Offline');
                 const season = { ...courtviewResources.season, source: 'Hosted verification' };
+                if (window.rosterTime) season.scheduledLeague = {
+                    teams: {mine: 'Fixture team'}, ownership: {},
+                    report: {team: 'Fixture team', at: window.rosterTime, proposals: {}}
+                };
                 if (String(url) === 'https://feed.test/data/season.json') return Response.json(season);
                 if (String(url) === 'https://feed.test/data/schedule.json')
                     return Response.json(window.badFixtures ? {} : courtviewResources.schedule);
@@ -48,6 +53,7 @@ struct OfflineApp {
         }
 
         let web = try await openApp()
+        try await waitFor("!!courtviewResources.season.scheduledLeague || document.querySelector('#roster-status')?.textContent === 'Example league'", in: web)
         try await waitFor("[...document.querySelectorAll('.masthead nav button')].map(b=>b.textContent).join('|') === 'Moves|Compare Players|Player Rankings|Matchup Projector|Power Rankings' && !document.querySelector('h1, .brand, .masthead nav details') && document.querySelector('[name=move-mode]:checked').value === 'agents'", in: web)
         for page in ["agents", "trades"] {
             _ = try await web.evaluateJavaScript("document.querySelector('[name=move-mode][value=\(page)]').click()")
@@ -207,6 +213,31 @@ struct OfflineApp {
             window.dispatchEvent(new Event('courtview-active'));
             """)
         try await waitFor("feedRequests === 2 && document.querySelector('#feed-status').textContent.includes('Last checked')", in: cached)
+        // Simulate a daily boundary without changing the snapshot or navigating.
+        _ = try await cached.evaluateJavaScript("""
+            const synced = new Date().getTime() - 3 * 86400000;
+            const expires = synced + 86400000;
+            window.rosterTime = new Date(synced).toISOString();
+            Date.now = () => expires - 1500;
+            document.querySelector('[data-action=refresh-feed]').click();
+            """)
+        try await waitFor("document.querySelector('#roster-status')?.textContent === 'Current roster'", in: cached)
+        _ = try await cached.evaluateJavaScript("Date.now = () => expires; void 0")
+        try await waitFor("document.querySelector('#roster-status').textContent === 'Stale roster'", in: cached)
+        _ = try await cached.evaluateJavaScript("document.querySelector('[data-action=refresh-feed]').click()")
+        try await waitFor("feedRequests === 6 && document.querySelector('#feed-status').textContent.includes('Last checked') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: cached)
+        _ = try await cached.evaluateJavaScript("localStorage.setItem('verifyOffline', '1')")
+        let offline = try await openApp()
+        try await waitFor("feedRequests > 0 && document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Fixture team')", in: offline)
+        _ = try await offline.evaluateJavaScript("localStorage.removeItem('verifyOffline')")
+
+        if let site = ProcessInfo.processInfo.environment["COURTVIEW_TEST_SITE"], let siteURL = URL(string: site) {
+            let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+            browser.load(URLRequest(url: siteURL))
+            try await waitFor("document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Web test team')", in: browser)
+            _ = try await browser.evaluateJavaScript("document.querySelector('[data-page=rankings]').click()")
+            try await waitFor("document.querySelector('.list-table') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: browser)
+        }
         if CommandLine.arguments.count > 2 {
             let season = try String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8)
             _ = try await cached.callAsyncJavaScript("""
@@ -288,6 +319,6 @@ struct OfflineApp {
                 }
                 """, arguments: ["season": season], in: nil, contentWorld: .page)
         }
-        print("Passed paired suggestions, offline screens, read-only rosters, import priority, hosted refresh, failure recovery and cache reuse.")
+        print("Passed paired suggestions, offline screens, hosted refresh, roster freshness and cache reuse.")
     }
 }
