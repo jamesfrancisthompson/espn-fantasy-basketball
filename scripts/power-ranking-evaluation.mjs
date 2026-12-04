@@ -4,7 +4,7 @@ import { boxScoreKeys } from "../dist/league.js";
 import { gamesPerPlayer } from "../dist/power-rankings.js";
 import { simulateMatchup, trials } from "../dist/matchup-simulation.js";
 import { clubsByDate, periodDates, projectedStarts, statId } from "./league-forecasts.mjs";
-import { brier, finalCategories } from "./league-backtest.mjs";
+import { brier, reportedCategories } from "./league-backtest.mjs";
 
 // Keep pre-week comparisons independent of the in-progress Matchup forecast archive.
 function upcomingWeek(league, schedule, today) {
@@ -88,14 +88,15 @@ function issue(db, league, rosterLeague, rows, season, schedule, today, at) {
 }
 
 function grade(db, schedule, today) {
-  const finals = new Map(schedule.filter(m => ["HOME", "AWAY", "TIE"].includes(m.winner)).map(m => [m.id, m]));
+  const matches = new Map(schedule.map(match => [match.id, match]));
   const update = db.prepare("UPDATE ranking_trials SET result=? WHERE match_id=? AND coverage=?");
   for (const row of db.prepare("SELECT match_id,coverage,home,away,forecasts FROM ranking_trials WHERE end < ?").iterate(today)) {
-    const match = finals.get(row.match_id);
+    const match = matches.get(row.match_id);
     if (match?.home?.teamId !== row.home || match.away?.teamId !== row.away) continue;
     const keys = Object.keys(JSON.parse(row.forecasts).neutral);
-    const actual = finalCategories(match, keys);
-    if (actual) update.run(JSON.stringify(actual), row.match_id, row.coverage);
+    const actual = reportedCategories(match, keys);
+    if (actual === undefined) continue;
+    update.run(actual === null ? null : JSON.stringify(actual), row.match_id, row.coverage);
   }
 }
 
