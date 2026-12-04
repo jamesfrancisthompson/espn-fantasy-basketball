@@ -94,6 +94,11 @@ export async function analyze({
     request,
   );
   const index = indexLeague(transactionLeague, teamId, pool);
+  for (const player of season.players) {
+    const status = pool.get(player.id)?.player?.injuryStatus ??
+      index.entries.get(player.id)?.playerPoolEntry.player.injuryStatus;
+    if (status) player.injuryStatus = status;
+  }
   const names = Object.fromEntries(
     [...index.teams].map(([id, t]) => [id, teamName(t)]),
   );
@@ -102,6 +107,7 @@ export async function analyze({
     ? Math.round((Date.parse(dates.end) - Date.parse(dates.start)) / 86400000) +
       1
     : 0;
+  const projections = weightedPlayerRows(season.players, season.asOf, halfLifeDays, schedule);
   const proposals = buildProposals(
     transactionLeague,
     pool,
@@ -111,6 +117,7 @@ export async function analyze({
     now.getTime(),
     periodDays,
     period,
+    projections,
   );
   const { forecasts, notices } = buildForecasts(
     league,
@@ -131,7 +138,7 @@ export async function analyze({
   const ownership = Object.fromEntries(index.owners);
   const rosters = fantasyRosters(names, ownership, season.players);
   const rows = new Map(
-    weightedPlayerRows(season.players, season.asOf).map((r) => [
+    projections.map((r) => [
       r.player.id,
       r,
     ]),

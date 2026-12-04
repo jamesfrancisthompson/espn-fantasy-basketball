@@ -5,7 +5,7 @@ import {
   rankWindowRows,
   winner,
 } from "../dist/model.js";
-import { weightedPlayerRows, minimumGames, halfLifeDays } from "../dist/free-agent-ratings.js";
+import { ruledOut, weightedPlayerRows, minimumGames, halfLifeDays } from "../dist/free-agent-ratings.js";
 export { assignSlots } from "../dist/league.js";
 import { assignSlots, boxScoreKeys, monday, nbaClub } from "../dist/league.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
@@ -124,7 +124,7 @@ export function tradeContext(league, schedule, today, pool) {
       const info = entry.playerPoolEntry.player;
       if (
         entry.lineupSlotId !== 13 &&
-        !["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus)
+        !ruledOut(info.injuryStatus)
       )
         players[entry.playerId] = info.eligibleSlots ?? [];
     }
@@ -134,7 +134,7 @@ export function tradeContext(league, schedule, today, pool) {
     if (entry.status !== "FREEAGENT") continue;
     const info = entry.player;
     if (info?.eligibleSlots?.length) {
-      freeAgentSlots[id] = ["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus)
+      freeAgentSlots[id] = ruledOut(info.injuryStatus)
         ? [] : info.eligibleSlots;
     }
   }
@@ -159,7 +159,7 @@ export function projectedStarts(entries, rows, ranks, clubs, slots, lockedDay) {
       id = String(entry.playerId);
     if (
       entry.lineupSlotId === 13 ||
-      ["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus)
+      ruledOut(info.injuryStatus)
     )
       continue;
     const row = rows.get(id);
@@ -240,7 +240,7 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
     !roster.lineupSlotCounts
   )
     return issue("Projection unavailable for this league’s lineup limits.");
-  const projections = weightedPlayerRows(season.players, season.asOf, halfLife);
+  const projections = weightedPlayerRows(season.players, season.asOf, halfLife, schedule);
   const rows = new Map(projections.map((r) => [r.player.id, r]));
   const ranks = new Map(
     rankWindowRows(projections.filter(row => row.gp >= minimumGames), cats, new Set(season.raterPlayerIds)).map((r) => [

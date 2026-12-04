@@ -36,8 +36,23 @@ Every analysis tool SHALL share one persisted Half-life setting, defaulting to 3
 - WHEN the manager deselects TO
 - THEN both player ranks and active category comparisons update across all analysis views.
 
+### Requirement: Account for expected playing availability
+Player Rankings, roster-fit gains for both sides of a move, nine-category trade values and rank-based drop protection SHALL use expected production per team game. The comparison table SHALL still show production per appearance. The ranker SHALL scale counting contributions and shooting volume by the share of known current-club fixtures played, weighted with the selected half-life through the analysis date.
+
+#### Scenario: Estimate opportunities from fixture history
+- WHEN a player has appearances matching the current club calendar
+- THEN count fixtures starting with the first matching appearance after any appearance outside that calendar. Without matching history, assume full participation.
+
+#### Scenario: Equally productive players miss different numbers of games
+- WHEN two players post the same points per appearance and one misses more recent club fixtures
+- THEN the more available player earns a higher points rating and roster-fit value. The rankings show the estimated availability, and move simulations sample whether each scheduled starter plays using that estimate.
+
+#### Scenario: A player is ruled out or returns
+- WHEN a refresh reports OUT, INJURY_RESERVE or SUSPENSION
+- THEN the player keeps their game history and contributes no expected production. The app lists them after players who can play, displays their status and excludes them from incoming suggestions. This also applies when turnovers are the only selected category. A later healthy report restores their history-based estimate.
+
 ### Requirement: Normalize category contributions
-The app SHALL display counting stats per game and shooting percentages from summed makes and attempts. Player Rankings SHALL sum standardized category contributions from weighted per-game production through the end date, using the selected half-life. Use sample standard deviations, reverse turnovers, and measure shooting impact against an eight-average-player baseline. Categories with no dispersion contribute zero.
+The app SHALL display counting stats per appearance and shooting percentages from summed makes and attempts. Player Rankings SHALL sum standardized category contributions from availability-adjusted production through the end date, using the selected half-life. Use sample standard deviations, reverse turnovers, and measure shooting impact against an eight-average-player baseline. Categories with no dispersion contribute zero.
 
 #### Scenario: Shooting volume differs
 - WHEN two players shoot equally far above the pool percentage
@@ -60,7 +75,7 @@ The app SHALL evaluate each eligible add/drop with the same selected-category ro
 
 #### Scenario: Choose the forecast model
 - WHEN comparing free-agent forecast methods
-- THEN evaluate forward one-week per-appearance production using weekly historical cutoffs, tune on earlier seasons, and report the later holdout separately. Player Rankings and Free Agents share the resulting per-game forecast.
+- THEN evaluate forward one-week per-appearance production using weekly historical cutoffs, tune on earlier seasons, and report the later holdout separately. Player Rankings and Free Agents use the resulting per-appearance forecast as the input to the availability-adjusted rating.
 
 #### Scenario: Multiple roster players have upgrades
 - WHEN the same free agent can improve two eligible roster spots

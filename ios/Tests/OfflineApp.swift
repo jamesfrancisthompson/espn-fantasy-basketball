@@ -64,6 +64,10 @@ struct OfflineApp {
                         document.querySelector('[name=move-mode]:checked').value !== '\(page)' ||
                         document.querySelector('.portrait') ||
                         document.documentElement.scrollWidth > innerWidth) return false;
+                    if (!courtviewResources.season.scheduledLeague &&
+                        document.querySelector('#roster-status')?.textContent !== 'Example league') return false;
+                    if ('\(page)' === 'trades' &&
+                        !document.querySelector('details.explain p')?.textContent.includes('availability-adjusted')) return false;
                     if (!move) return !!document.querySelector('.empty');
                     const players = [...move.querySelectorAll('.move-player strong')].map(el => el.textContent);
                     if (move.querySelector('summary') || !move.querySelector('button.move-grid')) return false;
@@ -135,7 +139,7 @@ struct OfflineApp {
             const { keys } = await import('courtview/model.js');
             const season = courtviewResources.season;
             const pool = season.raterPlayerIds ? new Set(season.raterPlayerIds) : null;
-            const ratings = freeAgentRatings(season.players, season.asOf, 30, keys.filter(k => k !== 'tov'), pool, 0);
+            const ratings = freeAgentRatings(season.players, season.asOf, 30, keys.filter(k => k !== 'tov'), pool, 0, [], courtviewResources.schedule);
             document.querySelector('.masthead [data-page=rankings]').click();
             const table = [...document.querySelectorAll('.list-table tbody tr')];
             if (!table.length || table.length !== Math.min(25, ratings.length)) throw Error('Ranker page size');
@@ -143,7 +147,8 @@ struct OfflineApp {
                 const r = ratings[i];
                 if (tr.querySelector('[data-compare]').dataset.compare !== r.player.id ||
                     tr.cells[0].textContent !== '#' + r.rank || tr.cells[2].textContent !== String(r.gp) ||
-                    tr.cells[3].textContent !== r.score.toFixed(2)) throw Error('Projected ranking mismatch');
+                    tr.cells[3].textContent !== r.score.toFixed(2) ||
+                    tr.cells[4].textContent !== Math.round(100 * r.availability) + '%') throw Error('Projected ranking mismatch');
             });
             table[0].querySelector('[data-compare]').click();
             const card = document.querySelectorAll('.comparison-player')[1];
