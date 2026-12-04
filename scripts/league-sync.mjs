@@ -74,6 +74,16 @@ export async function fetchLeague(year, id, env, request = fetch) {
     throw Error(
       "ESPN transaction roster is incomplete or from another period.",
     );
+  const teamIds = new Set(league.teams.map(team => team.id));
+  const expectedTeams = league.settings?.size ?? transactionLeague.settings.size;
+  if (
+    !Number.isSafeInteger(expectedTeams) ||
+    league.teams.length !== expectedTeams ||
+    teamIds.size !== expectedTeams ||
+    transactionLeague.teams.length !== expectedTeams ||
+    transactionLeague.teams.some(team => !teamIds.has(team.id))
+  )
+    throw Error("ESPN returned a partial or inconsistent team list.");
   const pool = new Map();
   const limit = 500;
   for (let offset = 0; ; offset += limit) {
@@ -110,14 +120,24 @@ export function indexLeague(league, teamId, pool) {
     owners = new Map(),
     entries = new Map();
   for (const team of league.teams) {
-    if (teams.has(team.id) || !Array.isArray(team.roster?.entries))
+    if (
+      !Number.isSafeInteger(team.id) || team.id < 1 ||
+      teams.has(team.id) || !Array.isArray(team.roster?.entries)
+    )
       throw Error("Incomplete ESPN roster.");
     teams.set(team.id, team);
     for (const row of team.roster.entries) {
+      const poolEntry = row.playerPoolEntry;
+      if (
+        !Number.isSafeInteger(row.playerId) || row.playerId < 1 ||
+        !poolEntry?.player ||
+        (poolEntry.id != null && poolEntry.id !== row.playerId) ||
+        (poolEntry.player.id != null && poolEntry.player.id !== row.playerId)
+      )
+        throw Error("Missing or conflicting ESPN roster player ID.");
       const id = String(row.playerId);
       if (
         owners.has(id) ||
-        !row.playerPoolEntry?.player ||
         (pool.has(id) && pool.get(id).onTeamId !== team.id)
       )
         throw Error("Roster and availability disagree. Retry the sync.");

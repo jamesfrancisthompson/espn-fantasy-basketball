@@ -12,6 +12,14 @@ A host scheduler SHALL run public NBA collection and private league analysis dai
 - WHEN the scheduled job has league access
 - THEN it reads team ownership, player availability, matchup scores and settings, generates paired proposals for the manager and publishes the private season and schedule JSON files for iOS with the observation time. No proposals are submitted to ESPN.
 
+#### Scenario: Preserve the last complete roster
+- WHEN authentication fails, a team is missing, or ESPN returns missing, conflicting or duplicate roster identities
+- THEN the collector reports the failure and retains the previous private feed, its sync time and its SQLite ownership history.
+
+#### Scenario: Retry after ownership changes
+- WHEN a complete sync observes an add, drop or trade
+- THEN the private feed and its SQLite observation identify the new owners by ESPN ID. A retry at the same observation time updates one roster snapshot and a delayed older run cannot replace a newer one.
+
 ### Requirement: Record and evaluate forecasts
 The job SHALL archive the inputs of forecasts made before a matchup ends and replay them against finalized ESPN category results. It SHALL report sample counts, Brier scores, a recent-average baseline and calibration by probability band. Duplicate runs SHALL count each matchup once.
 
