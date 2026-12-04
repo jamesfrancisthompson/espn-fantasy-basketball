@@ -5,7 +5,7 @@ import {
 
   winner,
 } from "../dist/model.js";
-import { weightedPlayerRows, halfLifeDays } from "../dist/free-agent-ratings.js";
+import { ruledOut, weightedPlayerRows, halfLifeDays } from "../dist/free-agent-ratings.js";
 export { assignSlots } from "../dist/league.js";
 import { assignSlots, boxScoreKeys, monday, nbaClub } from "../dist/league.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
@@ -124,7 +124,7 @@ export function tradeContext(league, schedule, today, pool) {
       const info = entry.playerPoolEntry.player;
       if (
         entry.lineupSlotId !== 13 &&
-        !["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus)
+        !ruledOut(info.injuryStatus)
       )
         players[entry.playerId] = info.eligibleSlots ?? [];
     }
@@ -134,7 +134,7 @@ export function tradeContext(league, schedule, today, pool) {
     if (entry.status !== "FREEAGENT") continue;
     const info = entry.player;
     if (info?.eligibleSlots?.length) {
-      freeAgentSlots[id] = ["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus)
+      freeAgentSlots[id] = ruledOut(info.injuryStatus)
         ? [] : info.eligibleSlots;
     }
   }
@@ -159,7 +159,7 @@ export function projectedStarts(entries, rows, ranks, clubs, slots, lockedDay) {
       id = String(entry.playerId);
     if (
       entry.lineupSlotId === 13 ||
-      ["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus)
+      ruledOut(info.injuryStatus)
     )
       continue;
     const row = rows.get(id);
@@ -259,7 +259,7 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
       .sort(([a], [b]) => a.localeCompare(b)).map(([day, clubs]) => [day, [...clubs]]),
     teams: {},
   };
-  const projections = weightedPlayerRows(season.players, season.asOf, halfLife);
+  const projections = weightedPlayerRows(season.players, season.asOf, halfLife, schedule);
   const rows = new Map(projections.map(row => [row.player.id, row]));
   const ranks = lineupRanks(rows, cats, new Set(season.raterPlayerIds));
   const teams = new Map(league.teams.map(t => [t.id, t]));
@@ -283,7 +283,7 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
         club: proClubs[info.proTeamId] ?? nbaClub(rows.get(id)?.player.team),
         slot: entry.lineupSlotId, eligible: info.eligibleSlots ?? [],
         locked: pool?.lineupLocked ?? currentPool?.lineupLocked ?? true,
-        out: entry.lineupSlotId === 13 || ["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(info.injuryStatus),
+        out: entry.lineupSlotId === 13 || ruledOut(info.injuryStatus),
       };
     });
     const team = { players, actual, used: used ?? 0 };

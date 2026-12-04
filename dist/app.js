@@ -1,4 +1,4 @@
-import { freeAgentModel, weightedPlayerRows, playerRatings, minimumGames, protectRosteredPercent } from "./free-agent-ratings.js";
+import { freeAgentModel, weightedPlayerRows, playerRatings, ruledOut, minimumGames, protectRosteredPercent } from "./free-agent-ratings.js";
 import { powerRankingModel } from "./power-rankings.js";
 import { evaluateMoves } from "./trade-simulation.js";
 import { halfLifeDays, halfLifeOptions } from "./recency.js";
@@ -7,6 +7,7 @@ import { scheduledMatchup, powerRankingTestView } from "./scheduled-matchup.js";
 import { loadBrowserPair, readSnapshot } from "./resources.js";
 import {
   categories,
+  expectedContribution,
   keys,
   rankPlayers,
   rankWindowRows,
@@ -18,6 +19,7 @@ import {
 import { categoryTotals, swapImpact, freeAgentCandidates, moveEvaluationModel, freeAgentsPerDrop, tradeMoves, maxTradeGap } from "./moves.js";
 import { esc, dateText, statText } from "./format.js";
 import {
+  usableSchedule,
   leagueState,
   fantasyRosters,
   monday,
@@ -189,7 +191,8 @@ function updateTitles() {
 function rankings() {
   const cache = JSON.stringify([state.halfLife, state.end, state.cats]);
   if (rankingCache === cache) return;
-  const projections = weightedPlayerRows(data.players, state.end, state.halfLife);
+  const fixtures = usableSchedule(schedule, data.season) ? schedule : undefined;
+  const projections = weightedPlayerRows(data.players, state.end, state.halfLife, fixtures);
   const { overall, ranked } = playerRatings(projections, state.cats, raterPool,
     Object.keys(state.teams).length, data.scheduledLeague?.report.proposals.marketProtectedIds);
   rows = ranked;
@@ -299,14 +302,14 @@ function categoryBenefit(key, outgoing, incoming) {
     const rate = incoming.stats[key];
     if (rate == null)
       return `less drag on ${kind} percentage (no recorded attempts)`;
-    const attempts = incoming.attempts[key + "a"];
-    return `better ${kind} production (${statText(rate, key, 1)} on ${attempts.toFixed(1)} attempts/game)`;
+    const attempts = expectedContribution(incoming, key + "a");
+    return `better projected ${kind} impact (${statText(rate, key, 1)} on ${attempts.toFixed(1)} expected attempts per team game)`;
   }
   const direction = key === "tov" ? "fewer" : "more";
-  const amount = Math.abs(incoming.totals[key] - outgoing.totals[key]);
+  const amount = Math.abs(expectedContribution(incoming, key) - expectedContribution(outgoing, key));
   const stat = key === "fg3m" ? "three-pointers" : name.toLowerCase();
   const unit = amount === 1 ? stat.replace(/s$/, "") : stat;
-  return `${amount.toFixed(2)} ${direction} ${unit} per game`;
+  return `${amount.toFixed(2)} ${direction} ${unit} per team game`;
 }
 const moveBatch = 20;
 let displayedMoves = [];
@@ -341,7 +344,7 @@ function moveDetail(impact, partner, shifts) {
   const table = impact.matchups.map(m => `<tr><th scope="row">${esc(state.teams[m.id])}${m.id === current ? " · Current opponent" : ""}</th><td>${percent(m.before)}</td><td>${percent(m.after)}</td><td>${pp(m.after == null || m.before == null ? null : m.after - m.before)}</td></tr>`).join("");
   const cats = categories.filter(([k]) => context.categories.includes(k)).map(([,name]) => name).join(", ");
   return ranks + `<table class="trade-odds"><caption>Your matchup win probability</caption><thead><tr><th>Opponent</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${table}</tbody></table>
-    <p>${dateText(context.start)}–${dateText(context.end)} · 1,000 trials per opponent, starting level. Each team fields eligible players with season game logs. Lineups prioritize player rank. League scoring uses ${cats}. Ties count separately from wins.</p>`;
+    <p>${dateText(context.start)}–${dateText(context.end)} · 1,000 trials per opponent, starting level. Each team fields eligible players with season game logs. Lineups prioritize player rank. Each selected starter plays with their estimated availability. League scoring uses ${cats}. Ties count separately from wins.</p>`;
 }
 let lastComparison;
 function comparisonImpact() {
@@ -399,12 +402,12 @@ function moveRow({ outgoing, incoming, opponent, home, impact }) {
   const key = home.category;
   const [, label] = categories.find(([id]) => id === key);
   const shooting = key === "fg" || key === "ft";
-  const delta = shooting ? 0 : incoming.totals[key] - outgoing.totals[key];
+  const delta = shooting ? 0 : expectedContribution(incoming, key) - expectedContribution(outgoing, key);
   const amount = Math.abs(delta);
   const magnitude = amount < 0.01 ? "<0.01" : amount.toFixed(2);
   const gain = shooting
     ? `↑ ${label} impact`
-    : `${delta < 0 ? "−" : "+"}${magnitude} ${label}/game`;
+    : `${delta < 0 ? "−" : "+"}${magnitude} ${label}/team game`;
   const summary = impact?.averageGain != null ? pp(impact.averageGain) + " win odds" : gain;
   const playerMeta = row => {
     const forecast = opponent ? ratedById.get(row.player.id) : row;
@@ -512,7 +515,7 @@ function moveView() {
       .join("")}</div>`;
   displayedMoves = moves;
   const method = '<button class="league-context" data-action="free-agent-method" aria-haspopup="dialog">How we choose</button>';
-  const tradeMethod = trades ? `<details class="explain"><summary>How suggestions are chosen</summary><p>Players must be within ${maxTradeGap} in half-life-weighted average nine-category z-score. Your roster must improve in your selected categories. The partner’s fit uses league scoring categories when available. Gains in below-average categories count double until they reach average. Consider each offer separately. Simulated offers must raise your average win probability against the league. The largest increase comes first. Where probabilities are unavailable, offers are ordered by category fit. Positions are shown for checking lineup fit.</p></details>` : "";
+  const tradeMethod = trades ? `<details class="explain"><summary>How suggestions are chosen</summary><p>Players must be within ${maxTradeGap} in availability-adjusted average nine-category z-score. Your roster must improve in your selected categories. The partner’s fit uses league scoring categories when available. Gains in below-average categories count double until they reach average. Consider each offer separately. Simulated offers must raise your average win probability against the league. The largest increase comes first. Where probabilities are unavailable, offers are ordered by category fit. Positions are shown for checking lineup fit.</p></details>` : "";
   return `<div class="move-tools">${selector}${note}${trades ? "" : method}</div>${list || `<div class="empty">${empty}</div>`}${tradeMethod}`;
 }
 function listTools() {
@@ -528,7 +531,7 @@ function listBody() {
   const size = 25,
     pages = Math.max(1, Math.ceil(list.length / size));
   listPage = Math.min(listPage, pages - 1);
-  const allHeaders = ["Rank", "Player", "Season GP", "Projected rating", "Ownership", ""];
+  const allHeaders = ["Rank", "Player", "Season GP", "Projected rating", "Est. availability", "Ownership", ""];
   const body = list
     .slice(listPage * size, (listPage + 1) * size)
     .map((r) => {
@@ -539,12 +542,13 @@ function listBody() {
         "<tr><td>#" +
         r.rank +
         "</td><td>" +
-        playerName(p) +
+        playerName(p, ruledOut(p.injuryStatus) ? p.injuryStatus.replaceAll("_", " ").toLowerCase() : undefined) +
         "</td><td>" +
         r.gp +
         "</td>" +
         "<td>" +
         r.score.toFixed(2) +
+        "</td><td>" + Math.round(100 * r.availability) + "%" +
         "</td><td>" +
         esc(titles[status]) +
         "</td>" +
@@ -727,6 +731,8 @@ async function refreshFeed(value, manual = false) {
     feedURL = next.url;
     checkError = "";
     schedule = next.schedule;
+    rankingCache = "";
+    moveCache.clear();
     if (!customData) {
       const firstLeague = !data.scheduledLeague && next.season.scheduledLeague;
       setup(next.season, state);
@@ -779,10 +785,10 @@ function openMethod() {
   }
   showDialog(
     "How rankings work",
-    `<p>Player Rankings and Free Agents use the same projected per-game rating. Every season appearance through the latest game logs contributes. A game ${state.halfLife} days earlier carries half the weight. Missed games are skipped.</p>
+    `<p>Player Rankings, Free Agents and Trades rate expected production per team game. Every season appearance through the latest game logs contributes. A game ${state.halfLife} days earlier carries half the weight. Availability is the share of known team games played since the first matching appearance on the current club’s schedule, weighted by the same half-life. Without matching fixtures, Courtview assumes full participation. Players listed as out, on injury reserve or suspended project for zero games and rank last.</p>
      <p>Players need ${minimumGames} season appearances. ${raterPool ? "Ranks are relative to eligible players in the ESPN fantasy pool." : "Ranks are relative to eligible players in this snapshot."}</p>
      <h3>Category weights</h3><p>Each selected category carries equal weight after standardization. Shooting impact uses weighted makes and attempts. Fewer turnovers score higher. The ESPN eight-category preset changes the categories used.</p>
-     <h3>Player comparison</h3><p>The comparison uses the same weighted averages as the ranker. FG% and FT% divide weighted makes by weighted attempts.</p>`,
+     <h3>Player comparison</h3><p>Compare Players shows weighted averages per appearance. FG% and FT% divide weighted makes by weighted attempts.</p>`,
   );
 }
 function download(name, obj) {
@@ -881,8 +887,8 @@ document.addEventListener("click", async (e) => {
         ? " The latest ESPN sync checks the transaction period, waiver status, drop restrictions, acquisition limits and roster fit."
         : "";
       showDialog("How free agents are chosen", `<h3>Estimate production per game</h3>
-        <p>Courtview uses every appearance this season through the latest game logs. A game ${state.halfLife} days back has half the weight of the latest date, and a game ${state.halfLife*2} days back has one-quarter. Missed games are skipped. Players need ${minimumGames} season appearances.</p>
-        <h3>Protect established players</h3><p>Courtview keeps the top ${2 * Object.keys(state.teams).length} players by weighted nine-category value per game off the drop list. The latest private sync also protects players rostered in at least ${protectRosteredPercent}% of ESPN leagues. Both rules apply with a single category selected.</p>
+        <p>Courtview uses every appearance this season through the latest game logs. A game ${state.halfLife} days back has half the weight of the latest date, and a game ${state.halfLife*2} days back has one-quarter. Expected production scales those averages by the weighted share of team games played. A ruled-out player projects for zero production. Players need ${minimumGames} season appearances.</p>
+        <h3>Protect established players</h3><p>Courtview keeps the top ${2 * Object.keys(state.teams).length} players by availability-adjusted nine-category value off the drop list. The latest private sync also protects players rostered in at least ${protectRosteredPercent}% of ESPN leagues. Both rules apply with a single category selected.</p>
         <h3>Rank the upgrades</h3><p>Each replacement must improve your roster’s fit in the selected categories. Gains and losses below average count double. Courtview then simulates the same scheduled matchups as Trades. A measured move must raise your average win probability against the league. The largest increase comes first, with roster fit breaking ties and ranking moves when odds are unavailable. Each drop shows up to ${freeAgentsPerDrop} alternatives.${eligibility}</p>`);
       break;
     }
@@ -1058,13 +1064,12 @@ async function init() {
   page = Object.hasOwn(pageNames, location.hash.slice(1))
     ? location.hash.slice(1)
     : "agents";
-  render();
   try {
     schedule = feed?.schedule ?? (await readSnapshot("schedule"));
   } catch {
     /* Other views work independently of the fixture snapshot. */
   }
-  if (page === "projector") render();
+  render();
   if (storageMessage) notify(storageMessage);
   if (offlineBundle) {
     const check = () => refreshFeed(feedURL);

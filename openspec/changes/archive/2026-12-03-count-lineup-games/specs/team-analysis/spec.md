@@ -11,6 +11,10 @@ Managers SHALL select two distinct fantasy teams and a scoring week. A synced ES
 - WHEN a synced roster has more scheduled players than available active slots
 - THEN locked starters retain their slots and locked bench players stay on the bench that day. Fit other available players into eligible daily slots. Show each player's counted dates for both teams.
 
+#### Scenario: Rank eligible players for a contested slot
+- WHEN two unlocked players qualify for the same remaining start
+- THEN the collector and Matchup view use the selected categories and the same fixture-based availability estimate through the analysis date to prioritize them. Locked assignments and earned totals still apply.
+
 #### Scenario: Sit an uncertain player
 - WHEN a manager sits a player for the week
 - THEN recompute eligible future starts and keep the official earned totals. Ruled-out players and injured-reserve slots contribute no projected games.

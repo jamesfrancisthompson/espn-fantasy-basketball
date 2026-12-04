@@ -64,3 +64,29 @@ test("crowded and locked lineups, manual sits and the ESPN games cap share the s
   assert.equal(missing.forecasts.length, 0);
   assert.match(missing.notices.join(" "), /games-used/);
 });
+
+test("the collector and Matchup view rank contested starts using fixture history", t => {
+  const dir = mkdtempSync(join(tmpdir(), "lineup-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { league, teams, players, pool } = lineupFixture(dir);
+  league.settings.scoringSettings.scoringItems = [{ statId: 0 }];
+  const home = teams[0].roster;
+  home.entries.push({ playerId: 3, lineupSlotId: 12, playerPoolEntry: pool[2] });
+  const dates = ["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25",
+    "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-12-01"];
+  const boxScore = (day, points) => [day, points, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  players[0].games = dates.filter((_, i) => i % 2 === 0).map(day => boxScore(day, 12));
+  players[2].games = dates.map(day => boxScore(day, 10));
+  const season = { players, asOf: dates.at(-1), raterPlayerIds: players.map(p => p.id) };
+  const games = ["2026-10-20", ...dates, "2026-12-03"].map(day => [day, "NYK", "BOS"]);
+  const schedule = { games, end: "2026-12-06" };
+
+  const { forecasts, context } = buildForecasts(league, season, schedule, "2026-12-02");
+  assert.deepEqual(forecasts[0].input.a.details.map(d => d.player.id), ["3"]);
+  const rows = new Map(weightedPlayerRows(players, season.asOf, 30, schedule)
+    .map(row => [row.player.id, row]));
+  const report = { lineupContext: context, names: { 1: "Home", 2: "Away" } };
+  const html = lineupForecastView(report, 1, 2, 1, ["pts"], { halfLife: 30, lineups: {} }, rows);
+  assert.match(html, /Player 3\s*<small>Dec 3<\/small>/);
+  assert.match(html, /Player 1\s*<small>No counted games<\/small>/);
+});
