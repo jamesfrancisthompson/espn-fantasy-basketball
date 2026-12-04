@@ -118,7 +118,9 @@ After a configured run, the two app feed files are in `~/Library/Application Sup
 
 Forecasts use the current ESPN matchup, recorded category totals and today’s starters. Future days fill eligible active slots in player-rank order using the published NBA schedule. Players currently ruled out stay out for the forecast window. Leagues with unsupported categories show the modeled subset. Incomplete fixture weeks and unsupported lineup caps have an explicit unavailable state.
 
-The first eligible forecast per matchup is frozen with its inputs in `history.sqlite`. Each run grades archived forecasts against settled ESPN category results. The backtest shows sample counts, multiclass Brier scores (lower is better), a recent-average baseline and home-win calibration. Historical accuracy accumulates as archived matchups finish. To replay the saved inputs offline, run `node scripts/replay-forecasts.mjs /path/to/history.sqlite`.
+The first eligible forecast per matchup is frozen with its inputs in `history.sqlite`. In **Matchup → Forecast backtesting**, the 30-day half-life covers league matchups. Each other half-life covers the manager’s matchups for which that forecast was archived at the same cutoff. Older archives contribute only to the 30-day sample.
+
+Each window shows its sample size, multiclass Brier scores (lower is better), recent-average baseline and home-win calibration after ESPN settles those matchups. To replay the saved inputs offline, run `node scripts/replay-forecasts.mjs /path/to/history.sqlite`. The top-level results cover 30 days. The `byHalfLife` entries contain the other windows’ grades and replay counts.
 
 Run the installed job on demand with `launchctl kickstart gui/$(id -u)/com.courtview.daily`. Check `~/Library/Application Support/Courtview/daily.log` for errors. The private analysis and archive stay outside the public feed. In the iOS app, import the private `current/season.json` in Data Manager. For automatic iPhone refreshes, point its HTTPS data directory to a private-network host serving the two JSON files in `current/`. Restrict hosting to trusted devices. The Mac job itself needs no hosting setup.
 

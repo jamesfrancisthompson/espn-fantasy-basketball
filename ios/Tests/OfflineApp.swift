@@ -245,6 +245,19 @@ struct OfflineApp {
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
+                for (const days of [7, 15, 30]) {
+                    const picker = document.querySelector('#half-life');
+                    picker.value = String(days);
+                    picker.dispatchEvent(new Event('change', {bubbles:true}));
+                    const details = [...document.querySelectorAll('main details')]
+                        .find(el => el.querySelector('summary')?.textContent === 'Forecast backtesting');
+                    if (!details.open) details.querySelector('summary').click();
+                    const scope = days === 30 ? 'League matchups' : 'Your matchups';
+                    const result = days === 30 ? expectedLeague.evaluation : expectedLeague.evaluation.byHalfLife?.[days];
+                    const sample = result ? result.pending + ' archived matchup' : 'No archived forecasts';
+                    if (!details.innerText.includes(days + '-day half-life · ' + scope) || !details.innerText.includes(sample))
+                        throw Error('Wrong backtest for the ' + days + '-day half-life');
+                }
                 if (expectedLeague.scoreboards?.length) {
                     const boards = [...document.querySelectorAll('section.panel')].find(s => s.querySelector('h2')?.textContent === 'ESPN scoreboard');
                     const periods = [...boards.querySelectorAll('details')];

@@ -7,7 +7,7 @@ import { join, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { analyze } from "../scripts/scheduled-analysis.mjs";
 import { assignSlots, statId } from "../scripts/league-forecasts.mjs";
-import { replay } from "../scripts/league-backtest.mjs";
+import { backtest, initArchive, recordRun, replay } from "../scripts/league-backtest.mjs";
 import { projectorView } from "../dist/team-views.js";
 import { scheduledMatchup } from "../dist/scheduled-matchup.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
@@ -63,6 +63,8 @@ test("daily league run archives the original forecast, preserves output on failu
   assert.equal(first.forecasts[0].prediction.trials, 1000);
   assert.equal(first.forecasts[0].input.a.details[0].left, 1);
   assert.equal(first.evaluation.pending, 1);
+  assert.deepEqual(Object.keys(first.evaluation.byHalfLife), ["7", "15", "45", "60", "90"]);
+  assert.equal(first.evaluation.byHalfLife[7].pending, 1);
   const savedSeason = readFileSync(first.seasonPath, "utf8");
   const appData = JSON.parse(savedSeason);
   assert.deepEqual(readdirSync(dirname(first.seasonPath)).sort(), ["schedule.json", "season.json"]);
@@ -79,10 +81,12 @@ test("daily league run archives the original forecast, preserves output on failu
   await assert.rejects(() => run("2026-12-03"), /403/);
   assert.equal(readFileSync(first.seasonPath, "utf8"), savedSeason);
   response.denied = false;
+  scores[0].score += 200;
   pool[0].player.ownership = { percentOwned: 95 };
   const protectedRun = await run("2026-12-02");
   assert.deepEqual(protectedRun.proposals.marketProtectedIds, ["1"]);
   assert.deepEqual(protectedRun.proposals.freeAgents, []);
+  assert.notDeepEqual(protectedRun.forecasts[0].prediction, first.forecasts[0].prediction);
   delete pool[0].player.ownership;
   teams[0].roster.entries[0].playerPoolEntry.player.droppable = false;
   assert.deepEqual((await run("2026-12-02")).proposals.freeAgents, []);
@@ -100,6 +104,15 @@ test("daily league run archives the original forecast, preserves output on failu
     1,
   );
   assert.equal((await run("2026-12-09")).evaluation.metrics.matchup.n, 1);
+  for (const grade of Object.values(graded.evaluation.byHalfLife)) {
+    assert.equal(grade.pending, 0);
+    assert.equal(grade.metrics.matchup.n, 1);
+    assert.equal(grade.calibration.pts.reduce((n, band) => n + band.wins, 0), 1);
+  }
+  scores[0].result = "LOSS";
+  const corrected = await run("2026-12-09");
+  assert.equal(corrected.evaluation.byHalfLife[7].metrics.pts.n, 1);
+  assert.equal(corrected.evaluation.byHalfLife[7].calibration.pts.reduce((n, band) => n + band.wins, 0), 0);
   const db = new DatabaseSync(
     join(dirname(dirname(first.seasonPath)), "history.sqlite"),
     { readOnly: true },
@@ -107,6 +120,13 @@ test("daily league run archives the original forecast, preserves output on failu
   try {
     const result = replay(db, simulateMatchup);
     assert.deepEqual([result.checked, result.changed], [1, 0]);
+    for (const [days, prediction] of Object.entries(forecast.predictionsByHalfLife)) {
+      const saved = db.prepare("SELECT prediction, inputs FROM forecast_windows WHERE half_life = ?").get(Number(days));
+      assert.deepEqual(JSON.parse(saved.prediction), prediction);
+      assert.equal(JSON.parse(saved.inputs).a.details[0].halfLife, Number(days));
+      const window = result.byHalfLife[days];
+      assert.deepEqual([window.checked, window.changed], [1, 0]);
+    }
   } finally {
     db.close();
   }
@@ -249,4 +269,73 @@ test("partial opening-day scores cannot seed a forecast with invented zeroes", a
   const report = JSON.parse(readFileSync(result.seasonPath)).scheduledLeague.report;
   assert.match(report.notices.join(" "), /Missing official category totals/);
   assert.equal(report.scoreboards[0].categories.find(c => c.key === "tov").mine.value, null);
+});
+
+test("Matchup never presents the league default as the selected manager window", () => {
+  const evaluation = { pending: 6, metrics: {}, bands: [] };
+  const report = { notices: [], evaluation };
+  assert.match(scheduledMatchup(report, 30), /6 archived matchups/);
+  assert.match(scheduledMatchup(report, 7), /No archived forecasts/);
+  evaluation.byHalfLife = { 7: { pending: 1, metrics: {}, bands: [] } };
+  assert.match(scheduledMatchup(report, 7), /1 archived matchup/);
+  assert.doesNotMatch(scheduledMatchup(report, 7), /6 archived matchups/);
+});
+
+test("a legacy forecast stays replayable and a later sync cannot backfill its windows", async t => {
+  const { run, scores } = leagueFixture(t);
+  const first = await run("2026-12-02");
+  const path = join(dirname(dirname(first.seasonPath)), "history.sqlite");
+  const legacy = new DatabaseSync(path);
+  legacy.exec("DROP TABLE forecast_windows");
+  legacy.close();
+
+  const archive = new DatabaseSync(path, { readOnly: true });
+  try {
+    const result = replay(archive, simulateMatchup);
+    assert.deepEqual([result.checked, result.changed, result.byHalfLife], [1, 0, {}]);
+  } finally {
+    archive.close();
+  }
+  scores[0].score += 50;
+  const retry = await run("2026-12-02");
+  assert.deepEqual(retry.evaluation.byHalfLife, {});
+  assert.equal(retry.evaluation.pending, 1);
+});
+
+test("half-lives grade their own baseline and flag only sufficiently sampled overconfidence", t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  initArchive(db);
+  const input = { categories: ["pts"] };
+  function model(homeWins, baselineWinner) {
+    const counts = { a: homeWins, b: 10 - homeWins, tie: 0, na: 0 };
+    return {
+      input,
+      prediction: { trials: 10, outcomes: counts, categories: { pts: counts } },
+      baseline: { outcome: baselineWinner, categories: { pts: baselineWinner } },
+    };
+  }
+  const forecasts = Array.from({ length: 20 }, (_, id) => ({
+    id, home: 1, away: 2, dates: { end: "2026-12-06" }, ...model(1, "b"),
+    variants: { 7: model(9, "a"), 15: model(2, "b") },
+  }));
+  const finals = forecasts.map(({ id }) => ({
+    id, winner: "AWAY", home: { teamId: 1, cumulativeScore: { scoreByStat: { 0: { result: "LOSS" } } } },
+    away: { teamId: 2 },
+  }));
+  recordRun(db, "2026-12-02", "{}", forecasts, [], "2026-12-02");
+  recordRun(db, "2026-12-07", "{}", [], finals.slice(0, 19), "2026-12-07");
+  assert.deepEqual(backtest(db).byHalfLife[7].flags, []);
+  recordRun(db, "2026-12-08", "{}", [], finals, "2026-12-08");
+  const grade = backtest(db);
+  const short = grade.byHalfLife[7], medium = grade.byHalfLife[15];
+  assert.equal(short.metrics.pts.n, 20);
+  assert.ok(Math.abs(short.metrics.pts.model - 1.62) < 1e-12);
+  assert.ok(Math.abs(medium.metrics.pts.model - 0.08) < 1e-12);
+  assert.deepEqual([short.metrics.pts.baseline, medium.metrics.pts.baseline], [2, 0]);
+  assert.deepEqual(short.flags, ["matchup", "pts"].map(key => ({ key, lower: 0.8, n: 20 })));
+  assert.equal(short.calibration.pts[4].wins, 0);
+  assert.deepEqual([grade.flags, medium.flags], [[], []]);
+  assert.match(scheduledMatchup({ notices: [], evaluation: grade }, 7), /Overconfidence/);
+  assert.doesNotMatch(scheduledMatchup({ notices: [], evaluation: grade }, 15), /Overconfidence/);
 });

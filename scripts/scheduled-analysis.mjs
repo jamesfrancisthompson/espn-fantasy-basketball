@@ -122,11 +122,15 @@ export async function analyze({
   const forecast = forecasts.find(f => f.home === teamId || f.away === teamId);
   const predictionsByHalfLife = {};
   if (forecast) {
+    forecast.variants = {};
     for (const life of halfLifeOptions) {
       if (life === halfLifeDays) continue;
       const variant = buildForecasts(league, season, schedule, today, life, teamId)
         .forecasts.find(f => f.id === forecast.id);
-      if (variant) predictionsByHalfLife[life] = variant.prediction;
+      if (variant) {
+        forecast.variants[life] = variant;
+        predictionsByHalfLife[life] = variant.prediction;
+      }
     }
   }
   const ownership = Object.fromEntries(index.owners);
