@@ -58,6 +58,9 @@ test("a fair trade improves each team's weak category and excludes unnamed or fr
   assert.equal(offer.away.category, "pts");
   assert.ok(offer.home.gain > 0 && offer.away.gain > 0);
   assert.deepEqual(tradeMoves(rows, owner, teams, ["pts"], market), []);
+  rows.find(r => r.player.id === "get").availability = 0;
+  assert.deepEqual(suggest(), []);
+  rows.find(r => r.player.id === "get").availability = 1;
   market.set("get", maxTradeGap + 0.001);
   assert.deepEqual(suggest(), []);
   market.delete("get");

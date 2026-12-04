@@ -1,5 +1,5 @@
 import { assignSlots, boxScoreKeys, nbaClub } from "./league.js";
-import { samplePlayerTrials, teamTrialLines, trials } from "./simulation-samples.js";
+import { playerRandom, samplePlayerTrials, teamTrialLines, trials } from "./simulation-samples.js";
 import { createPowerRanker } from "./power-rankings.js";
 import { fitPlayerBoxScore } from "./player-distributions.js";
 import { limitFreeAgents } from "./moves.js";
@@ -35,7 +35,14 @@ export function evaluateMoves(offers, rosters, rows, selected, context, mode) {
     const key = id + ":" + date;
     if (!samples.has(key)) {
       if (!fits.has(id)) fits.set(id, fitPlayerBoxScore(row.games, row.halfLife));
-      samples.set(key, samplePlayerTrials(fits.get(id), key, 1));
+      const game = samplePlayerTrials(fits.get(id), key, 1);
+      if (row.availability < 1) {
+        const plays = playerRandom(key + ":availability");
+        const size = boxScoreKeys.length;
+        for (let i = 0; i < trials; i++)
+          if (plays() >= row.availability) game.fill(0, i * size, (i + 1) * size);
+      }
+      samples.set(key, game);
     }
     return samples.get(key);
   }
@@ -45,7 +52,7 @@ export function evaluateMoves(offers, rosters, rows, selected, context, mode) {
       .flatMap((player) => {
         const row = rows.get(player.id),
           eligible = context.players[player.id] ?? context.freeAgentSlots?.[player.id];
-        if (!row || !eligible?.length) return [];
+        if (!row || row.availability === 0 || !eligible?.length) return [];
         return [{ row, club: nbaClub(player.team), eligible }];
       })
       .sort(
@@ -53,7 +60,10 @@ export function evaluateMoves(offers, rosters, rows, selected, context, mode) {
           (a.row.rank ?? Infinity) - (b.row.rank ?? Infinity) ||
           a.row.player.id.localeCompare(b.row.player.id),
       );
-    if (!candidates.length) return null;
+    if (!candidates.length) {
+      const allRuledOut = team.players.length && team.players.every(p => rows.get(p.id)?.availability === 0);
+      if (!allRuledOut) return null;
+    }
     const size = boxScoreKeys.length;
     const totals = new Float64Array(trials * size);
     for (const [date, clubs] of days) {
