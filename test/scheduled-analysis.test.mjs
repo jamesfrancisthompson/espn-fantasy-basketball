@@ -1,100 +1,19 @@
+import { lineupFixture } from "../test-support/lineup-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { analyze } from "../scripts/scheduled-analysis.mjs";
-import { assignSlots, statId } from "../scripts/league-forecasts.mjs";
+import { assignSlots } from "../scripts/league-forecasts.mjs";
 import { replay } from "../scripts/league-backtest.mjs";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
 
 function leagueFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "courtview-job-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const ids = [1, 2, 3, 4, 5];
-  const pool = ids.map((id) => ({
-    id,
-    onTeamId: id <= 2 ? id : 0,
-    status: id < 3 ? "ONTEAM" : id === 4 ? "WAIVERS" : "FREEAGENT",
-    rosterLocked: id === 5,
-    player: {
-      id,
-      fullName: "Player " + id,
-      eligibleSlots: [11, 12],
-      defaultPositionId: 3,
-      droppable: true,
-    },
-  }));
-  const teams = pool
-    .slice(0, 2)
-    .map((p) => ({
-      id: p.id,
-      name: "Club <" + p.id + ">",
-      roster: {
-        entries: [{ playerId: p.id, lineupSlotId: 11, playerPoolEntry: p }],
-      },
-    }));
-  const scores = Object.fromEntries(
-    Object.values(statId).map((id) => [id, { score: 3, result: "TIE" }]),
-  );
-  const home = { teamId: 1, cumulativeScore: { scoreByStat: scores } };
-  const away = {
-    teamId: 2,
-    cumulativeScore: { scoreByStat: structuredClone(scores) },
-  };
-  const match = { id: 90, matchupPeriodId: 7, winner: "UNDECIDED", home, away };
-  const league = {
-    id: 10,
-    seasonId: 2027,
-    teams,
-    schedule: [match],
-    scoringPeriodId: 44,
-    status: { currentMatchupPeriod: 7, firstScoringPeriod: 1, transactionScoringPeriod: 45 },
-    settings: {
-      size: 2,
-      rosterSettings: {
-        lineupSlotCounts: { 11: 1, 12: 1 },
-        isUsingUndroppableList: true,
-      },
-      tradeSettings: {},
-      acquisitionSettings: {},
-      scheduleSettings: { periodTypeId: 2, matchupPeriods: { 7: [7], 8: [8] } },
-      scoringSettings: {
-        scoringType: "H2H_MOST_CATEGORIES",
-        scoringItems: [{ statId: 0 }, { statId: 11 }],
-      },
-    },
-  };
-  const players = ids.map((id) => ({
-    id: String(id),
-    pos: "SF",
-    team: "NYK",
-    name: "Player " + id,
-    games: ["2026-11-21", "2026-11-23", "2026-11-25", "2026-11-28", "2026-12-01"].map(day => [day, 4 * id, id, id, id, id, id, id, id, id, id, 0]),
-  }));
-  writeFileSync(
-    join(dir, "season.json"),
-    JSON.stringify({
-      season: "2026–27",
-      source: "test",
-      asOf: "2026-12-01",
-      players,
-      raterPlayerIds: ids.map(String),
-    }),
-  );
-  writeFileSync(
-    join(dir, "schedule.json"),
-    JSON.stringify({
-      season: "2026–27",
-      start: "2026-10-19",
-      end: "2027-04-11",
-      games: [
-        ["2026-10-20", "NYK", "BOS"],
-        ["2026-12-03", "NYK", "BOS"],
-      ],
-    }),
-  );
+  const { league, match, teams, pool, scores } = lineupFixture(dir);
   const response = {};
   const request = async (url, options) => {
     assert.equal(options.headers.Cookie, "espn_s2=test; SWID=test");
@@ -268,4 +187,68 @@ test("daily slots accommodate a versatile player without counting an extra bench
       .sort(),
     [1, 2],
   );
+});
+
+test("proposal eligibility respects transaction locks from either ESPN view", async t => {
+  const { run, pool, response, league } = leagueFixture(t);
+  const eligible = async () => (await run("2026-12-02")).proposals.eligiblePairs["1"];
+  assert.deepEqual(await eligible(), ["2", "3"]);
+
+  // Only the availability page has received the new restrictions.
+  response.alterTransaction = data => {
+    const [mine, other] = data.teams.map(team => team.roster.entries[0].playerPoolEntry);
+    mine.player.droppable = true;
+    mine.rosterLocked = false;
+    other.tradeLocked = false;
+  };
+  pool[0].player.droppable = false;
+  pool[1].tradeLocked = true;
+  assert.deepEqual(await eligible(), []);
+  league.settings.rosterSettings.isUsingUndroppableList = false;
+  assert.deepEqual(await eligible(), ["3"]);
+  pool[0].rosterLocked = true;
+  assert.deepEqual(await eligible(), []);
+  pool[0].rosterLocked = false;
+  pool[1].tradeLocked = false;
+  league.settings.acquisitionSettings.matchupAcquisitionLimit = 1;
+  league.teams[0].transactionCounter = { matchupAcquisitionTotals: { 7: 1 } };
+  assert.deepEqual(await eligible(), ["2"]);
+  league.teams[1].isTransactionLocked = true;
+  assert.deepEqual(await eligible(), []);
+
+  // An ownership-only pool entry can still use the player details in the roster.
+  league.teams[1].isTransactionLocked = false;
+  league.teams[1].roster.entries[0].playerPoolEntry = structuredClone(pool[1]);
+  delete pool[1].player;
+  assert.deepEqual(await eligible(), ["2"]);
+});
+
+test("a replacement cannot displace a lineup-locked incumbent on either team", async t => {
+  const { run, pool, teams } = leagueFixture(t);
+  const eligible = async () => (await run("2026-12-02")).proposals.eligiblePairs["1"];
+  // Team one's outgoing player and the free agent can only occupy the bench.
+  pool[0].player.eligibleSlots = [12];
+  pool[2].player.eligibleSlots = [12];
+  teams[0].roster.entries[0].lineupSlotId = 12;
+  // Team two could accept the trade only by moving its incumbent into slot 11.
+  const incumbent = pool[4];
+  incumbent.tradeLocked = true;
+  incumbent.status = "ONTEAM";
+  incumbent.onTeamId = 2;
+  teams[1].roster.entries.push({ playerId: 5, lineupSlotId: 12, playerPoolEntry: incumbent });
+  incumbent.lineupLocked = true;
+  assert.deepEqual(await eligible(), ["3"]);
+  incumbent.lineupLocked = false;
+  assert.ok((await eligible()).includes("2"));
+
+  // On the manager's side, the same locked bench slot blocks the add.
+  teams[1].roster.entries.pop();
+  pool[0].player.eligibleSlots = [11, 12];
+  teams[0].roster.entries[0].lineupSlotId = 11;
+  incumbent.onTeamId = 1;
+  incumbent.lineupLocked = true;
+  teams[0].roster.entries.push({ playerId: 5, lineupSlotId: 12, playerPoolEntry: incumbent });
+  assert.deepEqual(await eligible(), ["2"]);
+  incumbent.lineupLocked = false;
+  assert.deepEqual(await eligible(), ["2", "3"]);
 });

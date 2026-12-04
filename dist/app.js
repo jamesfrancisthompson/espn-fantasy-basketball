@@ -398,7 +398,7 @@ function comparisonFit(ratings, team, give, get, selected) {
   const roster = ratings.filter(row => ownership(row.player.id) === team);
   return swapImpact(categoryTotals(roster, selected), outgoing, incoming, selected);
 }
-function moveRow({ outgoing, incoming, opponent, home, impact }) {
+function moveRow({ outgoing, incoming, opponent, home, away, impact }) {
   const key = home.category;
   const [, label] = categories.find(([id]) => id === key);
   const shooting = key === "fg" || key === "ft";
@@ -413,15 +413,16 @@ function moveRow({ outgoing, incoming, opponent, home, impact }) {
     const forecast = opponent ? ratedById.get(row.player.id) : row;
     return esc(row.player.pos) + (forecast ? ` · Proj. #${forecast.rank} · ${forecast.gp} season GP` : " · Unranked");
   };
-  const team = opponent
-    ? esc(state.teams[opponent])
-    : esc(incoming.player.team);
+  const partnerBenefit = opponent && away?.category
+    ? state.teams[opponent] + " gets " + categoryBenefit(away.category, incoming, outgoing)
+    : "";
+  const team = esc(partnerBenefit || (opponent ? state.teams[opponent] : incoming.player.team));
   const compare = `data-outgoing="${esc(outgoing.player.id)}" data-compare="${esc(incoming.player.id)}"`;
   const pairing = `Replace ${esc(outgoing.player.name)} with ${esc(incoming.player.name)}. ${esc(summary)}`;
   const cells = `<span class="move-player outgoing"><strong>${esc(outgoing.player.name)}</strong><small>${playerMeta(outgoing)}</small></span>
     <span class="move-player incoming"><strong>${esc(incoming.player.name)}</strong><small>${team}<span class="mobile-gain"> · ${esc(summary)}</span></small></span>
     <span class="move-gain">${esc(summary)}</span><span class="disclosure" aria-hidden="true"></span>`;
-  return `<div class="move"><button type="button" class="move-grid" ${compare} aria-label="Compare players. ${pairing}">${cells}</button></div>`;
+  return `<div class="move"><button type="button" class="move-grid" ${compare} aria-label="Compare players. ${pairing}${partnerBenefit ? ". " + esc(partnerBenefit) : ""}">${cells}</button></div>`;
 }
 function proposalsFor(mode) {
   const trades = mode === "trades";

@@ -61,6 +61,7 @@ struct OfflineApp {
                     if (!move) return !!document.querySelector('.empty');
                     const players = [...move.querySelectorAll('.move-player strong')].map(el => el.textContent);
                     if (move.querySelector('summary') || !move.querySelector('button.move-grid')) return false;
+                    if ('\(page)' === 'trades' && !move.querySelector('.incoming small').textContent.includes(' gets ')) return false;
                     move.querySelector('.incoming strong').click();
                     const detail = document.querySelector('.move-detail');
                     if (!detail || !detail.innerText.includes('You get') ||
@@ -211,7 +212,9 @@ struct OfflineApp {
         if CommandLine.arguments.count > 2 {
             let season = try String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8)
             _ = try await cached.callAsyncJavaScript("""
-                window.expectedLeague = JSON.parse(season).scheduledLeague.report;
+                const league = JSON.parse(season).scheduledLeague;
+                window.expectedLeague = league.report;
+                window.expectedTeamNames = league.teams;
                 const file = new DataTransfer();
                 file.items.add(new File([season], 'season.json', {type:'application/json'}));
                 const input = document.querySelector('#data-file');
@@ -232,6 +235,13 @@ struct OfflineApp {
                     if (+document.querySelector('.mode-count').textContent !== expected.length) throw Error('Scheduled move count');
                     if(expected.length && document.querySelector('.incoming strong').textContent !== expected[0].incoming)
                         throw Error('Top scheduled proposal');
+                    if (mode === 'trades') {
+                        const rows = [...document.querySelectorAll('.move button')];
+                        rows.forEach((row, i) => {
+                            if (!row.querySelector('.incoming small').textContent.includes(expectedTeamNames[expected[i].partnerId] + ' gets ') ||
+                                !row.getAttribute('aria-label').includes(' gets ')) throw Error('Missing partner benefit');
+                        });
+                    }
                     if (expected.length) {
                         document.querySelector('.move button').click();
                         const detail = document.querySelector('.comparison-table + .move-detail');
@@ -242,6 +252,17 @@ struct OfflineApp {
                         if (document.documentElement.scrollWidth > innerWidth) throw Error('Proposal exceeds viewport');
                         document.querySelector('nav > button').click();
                     }
+                }
+                const activeHalfLife = document.querySelector('#half-life');
+                activeHalfLife.value = '15';
+                activeHalfLife.dispatchEvent(new Event('change', {bubbles:true}));
+                const firstTrade = document.querySelector('.move button');
+                if (firstTrade) {
+                    const label = firstTrade.getAttribute('aria-label');
+                    firstTrade.click();
+                    const partner = [...document.querySelectorAll('.move-detail dt')].find(el => el.textContent.endsWith(' gets'));
+                    if (!partner || !label.includes(partner.textContent + ' ' + partner.nextElementSibling.textContent.slice(0, -1)))
+                        throw Error('Recalculated trade and comparison disagree on the partner benefit');
                 }
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
