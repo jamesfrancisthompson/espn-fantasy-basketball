@@ -122,6 +122,8 @@ After a configured run, the two app feed files are in `~/Library/Application Sup
 
 Forecasts use the current ESPN matchup, recorded category totals and today’s starters. Future days fill eligible active slots in player-rank order using the published NBA schedule. Players currently ruled out stay out for the forecast window. Leagues with unsupported categories show the modeled subset. Incomplete fixture weeks and unsupported lineup caps have an explicit unavailable state.
 
+In Player Rankings and Compare Players, **On waivers** means ESPN listed the player on waivers at the last roster sync. **Availability unknown** means the sync could confirm neither a team nor free-agent or waiver status.
+
 The first eligible forecast per matchup is frozen with its inputs in `history.sqlite`. Each run grades archived forecasts against settled ESPN category results. The backtest shows sample counts, multiclass Brier scores (lower is better), a recent-average baseline and home-win calibration. Historical accuracy accumulates as archived matchups finish. To replay the saved inputs offline, run `node scripts/replay-forecasts.mjs /path/to/history.sqlite`.
 
 Run the installed job on demand with `launchctl kickstart gui/$(id -u)/com.courtview.daily`. Check `~/Library/Application Support/Courtview/daily.log` for errors. The private analysis and archive stay outside the public feed. In the iOS app, import the private `current/season.json` in Data Manager. For automatic iPhone refreshes, point its HTTPS data directory to a private-network host serving the two JSON files in `current/`. Restrict hosting to trusted devices. The Mac job itself needs no hosting setup.

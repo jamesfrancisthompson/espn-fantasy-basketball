@@ -54,6 +54,7 @@ const normalize = (text) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 let titles, schedule, seasonScores, ratedById;
+let waiverPlayerIds;
 let exploreMatchup = false;
 let data,
   players,
@@ -115,6 +116,7 @@ function dbRequest(action, value, key = "snapshot") {
 function setup(snapshot, saved = {}) {
   data = validateData(snapshot);
   const league = data.scheduledLeague;
+  waiverPlayerIds = Array.isArray(league?.waiverPlayerIds) ? new Set(league.waiverPlayerIds) : null;
   raterPool = data.raterPlayerIds ? new Set(data.raterPlayerIds) : null;
   players = new Map(data.players.map((p) => [p.id, p]));
   const findName = (name) => data.players.find((p) => p.name === name)?.id;
@@ -201,6 +203,12 @@ function rankings() {
 function ownership(id) {
   return Object.hasOwn(state.ownership, id) ? state.ownership[id] : "free";
 }
+function ownershipTitle(id) {
+  const owner = ownership(id);
+  if (owner === "other" && waiverPlayerIds)
+    return waiverPlayerIds.has(id) ? "On waivers" : "Availability unknown";
+  return titles[owner];
+}
 function nav(key, label = pageNames[key]) {
   return `<button data-page="${key}" ${key === page ? 'aria-current="page"' : ""}>${label}</button>`;
 }
@@ -232,9 +240,10 @@ function navigation() {
 function comparisonHeader(side) {
   const player = players.get(state[side]);
   const rating = ratedById.get(player.id);
+  const status = data.scheduledLeague ? " · " + esc(ownershipTitle(player.id)) : "";
   return `<th scope="col" class="comparison-player">
     <button data-pick="${side}" aria-label="Change ${esc(player.name)}"><span>${esc(player.name)}</span> ${icon("down", 12)}
-    <small>${rating ? `#${rating.rank} · ${rating.score.toFixed(2)} rating` : "Unranked"}</small></button></th>`;
+    <small>${rating ? `#${rating.rank} · ${rating.score.toFixed(2)} rating` : "Unranked"}${status}</small></button></th>`;
 }
 function matchup() {
   const a = byId.get(state.a),
@@ -354,8 +363,10 @@ function comparisonImpact() {
   const report = data.scheduledLeague?.report;
   const eligibility = report?.proposals?.eligiblePairs;
   let availability = "";
-  if (owner === "other") availability = "<p>Availability is unconfirmed. This preview changes only your roster.</p>";
-  else if (eligibility && !eligibility[outgoingId]?.includes(incomingId))
+  if (owner === "other") {
+    const status = waiverPlayerIds?.has(incomingId) ? "This player is on waivers." : "Availability is unconfirmed.";
+    availability = `<p>${status} This preview changes only your roster.</p>`;
+  } else if (eligibility && !eligibility[outgoingId]?.includes(incomingId))
     availability = "<p>This pair is outside the eligible moves in the latest league snapshot.</p>";
   let detail;
   if (!outgoing || !incoming) {
@@ -523,8 +534,7 @@ function listBody() {
     .slice(listPage * size, (listPage + 1) * size)
     .map((r) => {
       const p = r.player,
-        id = esc(p.id),
-        status = ownership(p.id);
+        id = esc(p.id);
       return (
         "<tr><td>#" +
         r.rank +
@@ -536,7 +546,7 @@ function listBody() {
         "<td>" +
         r.score.toFixed(2) +
         "</td><td>" +
-        esc(titles[status]) +
+        esc(ownershipTitle(p.id)) +
         "</td>" +
         '<td><button class="row-action" data-compare="' +
         id +
@@ -681,7 +691,7 @@ function pickResults(q) {
           '<button data-choice="' +
           esc(p.id) +
           '"><span>' +
-          playerName(p, ownership(p.id) === "mine" ? "Your roster" : titles[ownership(p.id)]) +
+          playerName(p, ownership(p.id) === "mine" ? "Your roster" : ownershipTitle(p.id)) +
           "</span><span>" +
           (p.id === state[side]
             ? icon("check")
