@@ -7,4 +7,4 @@
 ## 2. Verify
 
 - [x] 2.1 Exercise first issue, retries, official finals and corrections, per-window calibration and legacy data.
-- [ ] 2.2 Run repository checks and exercise the packaged interface.
+- [x] 2.2 Run repository checks and exercise the packaged interface.
