@@ -158,6 +158,13 @@ test("daily league run archives the original forecast, preserves output on failu
   await assert.rejects(() => run("2026-12-03"), /403/);
   assert.equal(readFileSync(first.seasonPath, "utf8"), savedSeason);
   response.denied = false;
+  pool[2].player.injuryStatus = "OUT";
+  const injuredRun = await run("2026-12-02");
+  assert.deepEqual(injuredRun.proposals.freeAgents, []);
+  const injuredSeason = JSON.parse(readFileSync(injuredRun.seasonPath));
+  assert.equal(injuredSeason.players.find(p => p.id === "3").injuryStatus, "OUT");
+  pool[2].player.injuryStatus = "ACTIVE";
+  assert.equal((await run("2026-12-02")).proposals.freeAgents.length, 1);
   pool[0].player.ownership = { percentOwned: 95 };
   const protectedRun = await run("2026-12-02");
   assert.deepEqual(protectedRun.proposals.marketProtectedIds, ["1"]);

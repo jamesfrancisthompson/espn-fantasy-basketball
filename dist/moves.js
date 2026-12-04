@@ -13,7 +13,7 @@ export function categoryTotals(roster, selected) {
 
 export function freeAgentCandidates(rows, owner, selected, canSwap) {
   const mine = rows.filter(row => owner(row.player.id) === "mine");
-  const free = rows.filter(row => owner(row.player.id) === "free");
+  const free = rows.filter(row => owner(row.player.id) === "free" && row.availability !== 0);
   const totals = categoryTotals(mine, selected);
   const moves = [];
   for (const outgoing of mine) {
@@ -99,6 +99,7 @@ export function tradeMoves(
     if (opponent === "mine") continue;
     for (const outgoing of mine.players) {
       for (const incoming of other.players) {
+        if (incoming.availability === 0) continue;
         const gap = Math.abs(
           seasonScores.get(outgoing.player.id) -
             seasonScores.get(incoming.player.id),

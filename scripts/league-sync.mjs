@@ -1,6 +1,7 @@
 import {
   freeAgentModel,
-  freeAgentRatings,
+  weightedPlayerRows,
+  playerRatings,
   halfLifeDays,
   protectRosteredPercent,
 } from "../dist/free-agent-ratings.js";
@@ -165,6 +166,7 @@ export function buildProposals(
   at,
   periodDays,
   period = league.status.currentMatchupPeriod,
+  projections = weightedPlayerRows(season.players, season.asOf),
 ) {
   const { teams, owners, entries } = index;
   const mine = teams.get(teamId),
@@ -281,10 +283,8 @@ export function buildProposals(
       return Number.isFinite(owned) && owned >= protectRosteredPercent;
     })
     .map((entry) => String(entry.playerId));
-  const ratings = freeAgentRatings(
-    season.players,
-    season.asOf,
-    halfLifeDays,
+  const { ranked: ratings } = playerRatings(
+    projections,
     keys,
     eligibility,
     teams.size,
