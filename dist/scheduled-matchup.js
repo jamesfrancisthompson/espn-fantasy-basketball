@@ -106,25 +106,21 @@ function calibrationTable(bands) {
   );
 }
 
-function backtestTable({ pending, metrics, bands, calibration = {}, flags = [] }) {
+function warnings(flags, side) {
+  return flags.map(({ key, lower, n }) =>
+    "<p>Overconfidence in " + esc(labels[key] ?? "matchup") + " " + side +
+    " wins in the " + percent(lower) + "–" + percent(lower + 0.2) +
+    " band (" + esc(n) + " graded).</p>"
+  ).join("");
+}
+
+function backtestTable({ pending, metrics, bands, calibration = {}, flags = [], awayFlags = [] }) {
   return (
     "<p>" +
     esc(pending) +
     (pending === 1 ? " archived matchup" : " archived matchups") + " awaiting final results.</p>" +
-    flags
-      .map(
-        (f) =>
-          "<p>Overconfidence in " +
-          esc(labels[f.key] ?? "matchup") +
-          " home wins in the " +
-          percent(f.lower) +
-          "–" +
-          percent(f.lower + 0.2) +
-          " band (" +
-          esc(f.n) +
-          " graded).</p>",
-      )
-      .join("") +
+    warnings(flags, "home") +
+    warnings(awayFlags, "away") +
     (metrics.matchup
       ? table(
           ["Outcome", "Graded", "Model Brier", "Baseline Brier"],

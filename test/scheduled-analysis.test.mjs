@@ -1,3 +1,4 @@
+import { calibrationHistory } from "../test-support/calibration-fixture.mjs";
 import { lineupFixture } from "../test-support/lineup-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -338,6 +339,38 @@ test("half-lives grade their own baseline and flag only sufficiently sampled ove
   assert.deepEqual([grade.flags, medium.flags], [[], []]);
   assert.match(scheduledMatchup({ notices: [], evaluation: grade }, 7), /Overconfidence/);
   assert.doesNotMatch(scheduledMatchup({ notices: [], evaluation: grade }, 15), /Overconfidence/);
+});
+
+test("away-win warnings use issued away odds and settled away wins in each half-life", t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  initArchive(db);
+  const { forecasts, finals } = calibrationHistory();
+  recordRun(db, "2026-11-25", "{}", forecasts, [], "2026-11-25");
+  recordRun(db, "2026-12-01", "{}", [], finals.slice(0, 19), "2026-12-01");
+  const render = (evaluation, days) => scheduledMatchup({ notices: [], evaluation }, days);
+  assert.doesNotMatch(render(backtest(db), 7), /Overconfidence/);
+
+  recordRun(db, "2026-12-02", "{}", [], finals, "2026-12-02");
+  const report = backtest(db);
+  const seven = render(report, 7);
+  for (const key of ["matchup", "PTS"])
+    assert.ok(seven.includes("Overconfidence in " + key + " away wins in the 80.0%–100.0% band (20 graded)."), key);
+  assert.doesNotMatch(seven, /home wins in the/);
+  assert.doesNotMatch(render(report, 15), /Overconfidence/);
+  assert.doesNotMatch(render(report, 30), /away wins in the/);
+  const older = { ...report };
+  delete older.awayFlags;
+  assert.match(render(older, 30), /Overconfidence in PTS home wins/);
+
+  for (const match of finals.slice(0, 16)) {
+    match.winner = "AWAY";
+    match.home.cumulativeScore.scoreByStat[0].result = "LOSS";
+  }
+  recordRun(db, "2026-12-03", "{}", [], finals, "2026-12-03");
+  const corrected = backtest(db);
+  assert.equal(corrected.byHalfLife[7].metrics.pts.n, 20);
+  assert.doesNotMatch(render(corrected, 7), /Overconfidence/);
 });
 
 test("Matchup shows home-win bands for each graded category and handles older feeds", async t => {
