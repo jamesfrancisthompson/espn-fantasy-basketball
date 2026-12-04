@@ -5,5 +5,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Exercise the time boundary, uncertain timestamps and the active snapshot through the interface.
-- [ ] 2.2 Run repository checks and verify the packaged interface in WebKit.
+- [x] 2.1 Exercise the time boundary, uncertain timestamps and the active snapshot through the interface.
+- [x] 2.2 Run repository checks and verify the packaged interface in WebKit.
