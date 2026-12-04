@@ -257,6 +257,17 @@ struct OfflineApp {
                     const sample = result ? result.pending + ' archived matchup' : 'No archived forecasts';
                     if (!details.innerText.includes(days + '-day half-life · ' + scope) || !details.innerText.includes(sample))
                         throw Error('Wrong backtest for the ' + days + '-day half-life');
+                    const awayWarnings = [...details.querySelectorAll('p')].map(el => el.innerText)
+                        .filter(text => text.includes(' away wins in the '));
+                    const expectedAway = result?.awayFlags ?? [];
+                    if (awayWarnings.length !== expectedAway.length)
+                        throw Error('Wrong away-win warning count for ' + days + ' days');
+                    for (const {key, lower, n} of expectedAway) {
+                        const outcome = {matchup:'matchup', fg3m:'3PM', fg:'FG%', ft:'FT%', tov:'TO'}[key] ?? key.toUpperCase();
+                        const band = (100 * lower).toFixed(1) + '%–' + (100 * (lower + 0.2)).toFixed(1) + '%';
+                        if (!awayWarnings.includes('Overconfidence in ' + outcome + ' away wins in the ' + band + ' band (' + n + ' graded).'))
+                            throw Error('Incorrect away-win warning for ' + key);
+                    }
                     for (const [key, name] of [['pts', 'Points'], ['tov', 'Turnovers']]) {
                         const bands = result?.calibration?.[key];
                         const section = [...details.querySelectorAll('details')].find(el => el.querySelector('summary').textContent === name);

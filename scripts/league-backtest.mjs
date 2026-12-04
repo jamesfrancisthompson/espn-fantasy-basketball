@@ -92,25 +92,31 @@ export function backtest(db) {
   return { ...league, byHalfLife };
 }
 
+const newBands = () =>
+  Array.from({ length: 5 }, (_, i) => ({
+    lower: i / 5,
+    n: 0,
+    wins: 0,
+    expected: 0,
+  }));
+
+function recordWin(bandsByOutcome, key, chance, won) {
+  const bands = (bandsByOutcome[key] ??= newBands());
+  const band = bands[Math.min(4, Math.floor(chance * 5))];
+  band.n++;
+  band.wins += Number(won);
+  band.expected += chance;
+}
+
 function grade(rows) {
-  const newBands = () =>
-    Array.from({ length: 5 }, (_, i) => ({
-      lower: i / 5,
-      n: 0,
-      wins: 0,
-      expected: 0,
-    }));
   const metrics = {},
-    calibration = {};
+    calibration = {},
+    awayCalibration = {};
   let pending = 0;
   function score(key, counts, trials, base, result) {
     const m = (metrics[key] ??= { n: 0, model: 0, baseline: 0 });
-    const bands = (calibration[key] ??= newBands());
-    const chance = counts.a / trials;
-    const band = bands[Math.min(4, Math.floor(chance * 5))];
-    band.n++;
-    band.wins += Number(result === "a");
-    band.expected += chance;
+    recordWin(calibration, key, counts.a / trials, result === "a");
+    recordWin(awayCalibration, key, counts.b / trials, result === "b");
     m.n++;
     m.model += brier(counts, trials, result);
     m.baseline += base === result ? 0 : 2;
@@ -131,12 +137,24 @@ function grade(rows) {
     m.model /= m.n;
     m.baseline /= m.n;
   }
-  // Flag populated high-probability bands whose mean prediction is above the
-  // Wilson 95% upper bound on the observed home-win rate.
+  return {
+    pending,
+    metrics,
+    bands: calibration.matchup ?? newBands(),
+    calibration,
+    flags: overconfidenceFlags(calibration),
+    awayFlags: overconfidenceFlags(awayCalibration),
+  };
+}
+
+// Use the same Wilson 95% upper bound for the observed win rate of either side.
+function overconfidenceFlags(calibration) {
   const flags = [];
   for (const [key, bins] of Object.entries(calibration)) {
     for (const { lower, n, wins, expected } of bins) {
-      if (lower < 0.6 || n < 20) continue;
+      // Compare win totals first. The calculated upper bound can round below 1
+      // even when every favorite actually won.
+      if (lower < 0.6 || n < 20 || expected <= wins) continue;
       const z = 1.96,
         rate = wins / n;
       const upper =
@@ -147,13 +165,7 @@ function grade(rows) {
       if (expected / n > upper) flags.push({ key, lower, n });
     }
   }
-  return {
-    pending,
-    metrics,
-    bands: calibration.matchup ?? newBands(),
-    calibration,
-    flags,
-  };
+  return flags;
 }
 
 // Replay stored model inputs offline. Grade issued predictions by default so a

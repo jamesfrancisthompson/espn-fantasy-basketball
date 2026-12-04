@@ -120,7 +120,11 @@ Forecasts use the current ESPN matchup, recorded category totals and today’s s
 
 The first eligible forecast per matchup is frozen with its inputs in `history.sqlite`. In **Matchup → Forecast backtesting**, the 30-day half-life covers league matchups. Each other half-life covers the manager’s matchups for which that forecast was archived at the same cutoff. Older archives contribute only to the 30-day sample.
 
-Each window shows its sample size, multiclass Brier scores (lower is better), recent-average baseline and home-win calibration after ESPN settles those matchups. Under **Home win calibration**, open a category to compare its mean forecast with its observed home-win rate in each band. A dash means the band has no graded matchups. To replay the saved inputs offline, run `node scripts/replay-forecasts.mjs /path/to/history.sqlite`. The top-level results cover 30 days. The `byHalfLife` entries contain the other windows’ grades and replay counts.
+Each window shows its sample size, multiclass Brier scores (lower is better), recent-average baseline and home-win calibration after ESPN settles those matchups. Under **Home win calibration**, open a category to compare its mean forecast with its observed home-win rate in each band. A dash means the band has no graded matchups.
+
+An overconfidence warning names the side (home or away), category or overall matchup, probability band and graded count. Bands starting at 60% or higher need at least 20 settled forecasts. A warning appears when the mean forecast exceeds the upper end of the observed win rate’s 95% Wilson interval. A tie counts as a graded result with zero wins for either side.
+
+To replay the saved inputs offline, run `node scripts/replay-forecasts.mjs /path/to/history.sqlite`. The top-level results cover 30 days. The `byHalfLife` entries contain the other windows’ grades and replay counts.
 
 Run the installed job on demand with `launchctl kickstart gui/$(id -u)/com.courtview.daily`. Check `~/Library/Application Support/Courtview/daily.log` for errors. The private analysis and archive stay outside the public feed. In the iOS app, import the private `current/season.json` in Data Manager. For automatic iPhone refreshes, point its HTTPS data directory to a private-network host serving the two JSON files in `current/`. Restrict hosting to trusted devices. The Mac job itself needs no hosting setup.
 
