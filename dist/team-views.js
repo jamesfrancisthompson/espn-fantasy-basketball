@@ -34,6 +34,14 @@ function leagueNotice(state) {
 }
 const standingsPercent = value => value == null ? "—" : (100 * value).toFixed(1) + "%";
 
+function rosterCoverage(rosters) {
+  const players = rosters.flatMap(team => team.players
+    .filter(player => !player.games.length)
+    .map(player => `<li>${esc(player.name)} · ${esc(team.name)}</li>`));
+  if (!players.length) return "";
+  return `<details class="panel scorelines roster-coverage"><summary>Rostered players without game logs (${players.length})</summary><ul>${players.join("")}</ul></details>`;
+}
+
 export function standingsView(state, rosters, byId) {
   const cats = chooseCategories(state);
   const sort = state.cats.includes(state.teamSort) ? state.teamSort : "overall";
@@ -90,7 +98,7 @@ export function standingsView(state, rosters, byId) {
     head +
     "</tr></thead><tbody>" +
     body +
-    "</tbody></table></div></section>"
+    "</tbody></table></div></section>" + rosterCoverage(rosters)
   );
 }
 

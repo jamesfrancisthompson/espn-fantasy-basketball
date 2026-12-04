@@ -20,10 +20,13 @@ struct OfflineApp {
                 window.feedRequests++;
                 if (localStorage.getItem('verifyOffline')) throw Error('Offline');
                 const season = { ...courtviewResources.season, source: 'Hosted verification' };
-                if (window.rosterTime) season.scheduledLeague = {
-                    teams: {mine: 'Fixture team'}, ownership: {},
-                    report: {team: 'Fixture team', at: window.rosterTime, proposals: {}}
-                };
+                if (window.rosterTime) {
+                    season.players = [...season.players, {id:'test-rookie', name:'Rookie <Six>', team:'', pos:'', games:[]}];
+                    season.scheduledLeague = {
+                        teams: {mine: 'Fixture team'}, ownership: {'test-rookie':'mine'},
+                        report: {team: 'Fixture team', at: window.rosterTime, proposals: {}}
+                    };
+                }
                 if (String(url) === 'https://feed.test/data/season.json') return Response.json(season);
                 if (String(url) === 'https://feed.test/data/schedule.json')
                     return Response.json(window.badFixtures ? {} : courtviewResources.schedule);
@@ -239,12 +242,30 @@ struct OfflineApp {
         try await waitFor("feedRequests > 0 && document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Fixture team')", in: offline)
         _ = try await offline.evaluateJavaScript("localStorage.removeItem('verifyOffline')")
 
+        func checkRosterCoverage(in view: WKWebView, team: String) async throws {
+            _ = try await view.callAsyncJavaScript("""
+                document.querySelector('[data-page=teams]').click();
+                document.querySelector('.roster-coverage summary').click();
+                if (document.querySelector('.roster-coverage li').textContent !== 'Rookie <Six> · ' + team)
+                    throw Error('Missing rostered player or team');
+                document.querySelector('[data-page=compare]').click();
+                document.querySelector('[data-pick=a]').click();
+                const rookie = [...document.querySelectorAll('[data-choice]')].find(el => el.querySelector('b').textContent === 'Rookie <Six>');
+                if (!rookie?.textContent.includes('Your roster · No game logs') || !rookie.textContent.includes('Unranked'))
+                    throw Error('Missing ownership or history label');
+                rookie.click();
+                if (![...document.querySelectorAll('.comparison-table tbody tr')].every(row => row.cells[1].textContent === '—'))
+                    throw Error('Unexpected stats for a player without games');
+                """, arguments: ["team": team], in: nil, contentWorld: .page)
+        }
+        try await checkRosterCoverage(in: offline, team: "Fixture team")
         if let site = ProcessInfo.processInfo.environment["COURTVIEW_TEST_SITE"], let siteURL = URL(string: site) {
             let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
             browser.load(URLRequest(url: siteURL))
             try await waitFor("document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Web test team')", in: browser)
             _ = try await browser.evaluateJavaScript("document.querySelector('[data-page=rankings]').click()")
             try await waitFor("document.querySelector('.list-table') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: browser)
+            try await checkRosterCoverage(in: browser, team: "Web test team")
         }
         if CommandLine.arguments.count > 2 {
             let season = try String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8)

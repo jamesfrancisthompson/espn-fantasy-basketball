@@ -181,6 +181,36 @@ test("daily league run archives the original forecast, preserves output on failu
   } finally {
     db.close();
   }
+
+  await t.test("a rostered player stays identifiable through a trade and a first appearance", async () => {
+    const rookie = { ...pool[0], id: 6, onTeamId: 1, player: { ...pool[0].player, fullName: "Rookie <Six>" } };
+    const entry = { playerId: 6, lineupSlotId: 12, playerPoolEntry: rookie };
+    pool.push(rookie);
+    teams[0].roster.entries.push(entry);
+    async function syncedSeason() {
+      const result = await run("2026-12-09");
+      return JSON.parse(readFileSync(result.seasonPath, "utf8"));
+    }
+    const before = await syncedSeason();
+    assert.equal(before.scheduledLeague.ownership["6"], "mine");
+    assert.deepEqual(before.players.filter(p => p.id === "6").map(p => [p.name, p.games]), [["Rookie <Six>", []]]);
+
+    teams[0].roster.entries.pop();
+    teams[1].roster.entries.push(entry);
+    rookie.onTeamId = 2;
+    const traded = await syncedSeason();
+    assert.equal(traded.scheduledLeague.ownership["6"], "team-2");
+    assert.equal(traded.players.filter(p => p.id === "6").length, 1);
+
+    const path = join(dir, "season.json");
+    const publicSeason = JSON.parse(readFileSync(path, "utf8"));
+    const firstGame = { ...players[0], id: "6", name: "Rookie Six", games: [players[0].games[0]] };
+    publicSeason.players.push(firstGame);
+    writeFileSync(path, JSON.stringify(publicSeason));
+    const debut = await syncedSeason();
+    assert.deepEqual(debut.players.filter(p => p.id === "6"), [firstGame]);
+    assert.equal(debut.scheduledLeague.ownership["6"], "team-2");
+  });
 });
 
 test("daily slots accommodate a versatile player without counting an extra bench game", () => {
