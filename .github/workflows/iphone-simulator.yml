@@ -1,0 +1,36 @@
+name: iPhone simulator
+on:
+  pull_request:
+    paths:
+      - 'dist/**'
+      - 'ios/**'
+      - 'scripts/**'
+      - 'test-support/**'
+      - '.github/workflows/iphone-simulator.yml'
+permissions:
+  contents: read
+
+jobs:
+  league:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Prepare the synthetic league in the fresh checkout
+        run: |
+          node ios/Tests/make-proposal-feed.mjs dist/data "$RUNNER_TEMP/league"
+          cp "$RUNNER_TEMP/league/proposals.json" dist/data/season.json
+      - name: Build and test the installed app
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -er '
+            [.devices | to_entries[] | select(.key | contains(".iOS-")) | .value[]
+             | select(.name | startswith("iPhone"))][0].udid // empty')
+          xcodebuild test -project ios/Courtview.xcodeproj -scheme LeagueAcceptance \
+            -destination "id=$device" -parallel-testing-enabled NO \
+            NODE_BINARY="$(command -v node)"
