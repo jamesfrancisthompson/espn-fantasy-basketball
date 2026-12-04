@@ -94,7 +94,19 @@ export function scoreboardsView({ scoreboards = [], names, team }, expand = fals
   return '<section class="panel"><h2>ESPN scoreboard</h2>' + boards.join("") + "</section>";
 }
 
-function backtestTable({ pending, metrics, bands, flags = [] }) {
+function calibrationTable(bands) {
+  return table(
+    ["Forecast band", "Graded", "Mean forecast", "Observed home wins"],
+    bands.map(({ lower, n, expected, wins }) => [
+      Math.round(lower * 100) + "–" + Math.round((lower + 0.2) * 100) + "%",
+      n,
+      n ? percent(expected / n) : "—",
+      n ? percent(wins / n) : "—",
+    ]),
+  );
+}
+
+function backtestTable({ pending, metrics, bands, calibration = {}, flags = [] }) {
   return (
     "<p>" +
     esc(pending) +
@@ -123,19 +135,12 @@ function backtestTable({ pending, metrics, bands, flags = [] }) {
             m.baseline.toFixed(3),
           ]),
         ) +
-        "<h2>Home win calibration</h2>" +
-        table(
-          ["Forecast band", "Graded", "Mean forecast", "Observed wins"],
-          bands.map((b) => [
-            Math.round(b.lower * 100) +
-              "–" +
-              Math.round((b.lower + 0.2) * 100) +
-              "%",
-            b.n,
-            b.n ? percent(b.expected / b.n) : "—",
-            b.n ? percent(b.wins / b.n) : "—",
-          ]),
-        )
+        "<h2>Home win calibration</h2><h3>Overall matchup</h3>" +
+        calibrationTable(bands) +
+        categories.filter(([key]) => calibration[key]?.length)
+          .map(([key, , name]) => "<details><summary>" + esc(name) + "</summary>" +
+            calibrationTable(calibration[key]) + "</details>")
+          .join("")
       : "<p>Backtest scores appear after the first archived matchup finishes.</p>")
   );
 }

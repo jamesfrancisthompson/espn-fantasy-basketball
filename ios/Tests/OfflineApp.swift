@@ -257,6 +257,25 @@ struct OfflineApp {
                     const sample = result ? result.pending + ' archived matchup' : 'No archived forecasts';
                     if (!details.innerText.includes(days + '-day half-life · ' + scope) || !details.innerText.includes(sample))
                         throw Error('Wrong backtest for the ' + days + '-day half-life');
+                    for (const [key, name] of [['pts', 'Points'], ['tov', 'Turnovers']]) {
+                        const bands = result?.calibration?.[key];
+                        const section = [...details.querySelectorAll('details')].find(el => el.querySelector('summary').textContent === name);
+                        if (!bands) {
+                            if (section) throw Error('Unexpected calibration for ' + name);
+                            continue;
+                        }
+                        if (!section) throw Error('Missing calibration for ' + name);
+                        section.querySelector('summary').click();
+                        const rows = [...section.querySelectorAll('tbody tr')];
+                        if (!section.open || rows.length !== bands.length) throw Error('Could not inspect ' + name);
+                        bands.forEach(({lower, n, expected, wins}, i) => {
+                            const rate = sum => n ? (100 * sum / n).toFixed(1) + '%' : '—';
+                            const label = Math.round(lower * 100) + '–' + Math.round((lower + 0.2) * 100) + '%';
+                            const cells = [...rows[i].cells].map(cell => cell.innerText);
+                            if (cells.join('|') !== [label, n, rate(expected), rate(wins)].join('|'))
+                                throw Error('Incorrect ' + days + '-day ' + name + ' row at ' + label);
+                        });
+                    }
                 }
                 if (expectedLeague.scoreboards?.length) {
                     const boards = [...document.querySelectorAll('section.panel')].find(s => s.querySelector('h2')?.textContent === 'ESPN scoreboard');

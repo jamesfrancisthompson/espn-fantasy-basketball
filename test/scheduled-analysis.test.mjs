@@ -339,3 +339,27 @@ test("half-lives grade their own baseline and flag only sufficiently sampled ove
   assert.match(scheduledMatchup({ notices: [], evaluation: grade }, 7), /Overconfidence/);
   assert.doesNotMatch(scheduledMatchup({ notices: [], evaluation: grade }, 15), /Overconfidence/);
 });
+
+test("Matchup shows home-win bands for each graded category and handles older feeds", async t => {
+  const { run, match, scores, league } = leagueFixture(t);
+  const render = evaluation => scheduledMatchup({ evaluation, notices: [] }, 30);
+  const pending = await run("2026-12-02");
+  assert.doesNotMatch(render(pending.evaluation), /Home win calibration/);
+
+  match.winner = "HOME";
+  scores[statId.pts].result = "WIN";
+  league.status.currentMatchupPeriod++;
+  league.scoringPeriodId += 7;
+  league.status.transactionScoringPeriod += 7;
+  const { evaluation } = await run("2026-12-09");
+  const view = render(evaluation);
+  for (const [category, rate] of [["Points", "100.0%"], ["Turnovers", "0.0%"]]) {
+    const section = view.split("<summary>" + category + "</summary>")[1]?.split("</details>")[0];
+    assert.ok(section, "Missing calibration for " + category);
+    assert.ok(section.includes("<td>1</td>") && section.includes("<td>" + rate + "</td></tr>"));
+    assert.ok(section.includes("<td>0</td><td>—</td><td>—</td>"));
+  }
+  const legacy = render({ ...evaluation, calibration: undefined });
+  assert.match(legacy, /Home win calibration/);
+  assert.doesNotMatch(legacy, /<summary>(Points|Turnovers)<\/summary>/);
+});
