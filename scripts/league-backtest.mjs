@@ -152,7 +152,9 @@ function overconfidenceFlags(calibration) {
   const flags = [];
   for (const [key, bins] of Object.entries(calibration)) {
     for (const { lower, n, wins, expected } of bins) {
-      if (lower < 0.6 || n < 20) continue;
+      // Compare win totals first. The calculated upper bound can round below 1
+      // even when every favorite actually won.
+      if (lower < 0.6 || n < 20 || expected <= wins) continue;
       const z = 1.96,
         rate = wins / n;
       const upper =

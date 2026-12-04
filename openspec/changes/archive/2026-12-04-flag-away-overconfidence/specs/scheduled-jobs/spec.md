@@ -14,6 +14,11 @@ For the overall matchup and each category in the selected half-life, the backtes
 - **WHEN** a different window has fewer than twenty settled forecasts in the band or its observed results support the issued probability
 - **THEN** its report omits that warning.
 
+#### Scenario: Every certain favorite wins
+
+- **WHEN** all twenty forecasts in a band give the same side a 100% win probability and every one wins
+- **THEN** the backtest shows no overconfidence warning for that side.
+
 #### Scenario: Read an older report
 
 - **WHEN** a feed includes only the original home-win warnings

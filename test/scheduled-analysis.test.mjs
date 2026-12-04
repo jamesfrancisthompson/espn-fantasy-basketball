@@ -373,6 +373,26 @@ test("away-win warnings use issued away odds and settled away wins in each half-
   assert.doesNotMatch(render(corrected, 7), /Overconfidence/);
 });
 
+test("twenty correct 100% predictions produce no overconfidence warning for either side", t => {
+  for (const winner of ["HOME", "AWAY"]) {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    initArchive(db);
+    const { forecasts, finals } = calibrationHistory();
+    const homeWon = winner === "HOME";
+    const counts = { a: homeWon ? 10 : 0, b: homeWon ? 0 : 10, tie: 0, na: 0 };
+    for (const forecast of forecasts)
+      forecast.prediction = { trials: 10, outcomes: counts, categories: { pts: counts } };
+    for (const match of finals) {
+      match.winner = winner;
+      match.home.cumulativeScore.scoreByStat[0].result = homeWon ? "WIN" : "LOSS";
+    }
+    recordRun(db, "2026-12-01", "{}", forecasts, finals, "2026-12-01");
+    const report = backtest(db);
+    assert.deepEqual([report.flags, report.awayFlags], [[], []], winner);
+  }
+});
+
 test("Matchup shows home-win bands for each graded category and handles older feeds", async t => {
   const { run, match, scores, league } = leagueFixture(t);
   const render = evaluation => scheduledMatchup({ evaluation, notices: [] }, 30);
