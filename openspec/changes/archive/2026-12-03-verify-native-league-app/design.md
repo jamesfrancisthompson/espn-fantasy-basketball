@@ -1,0 +1,1 @@
+Run an XCTest bundle inside the Courtview target and exercise the controls in its own WKWebView. Build a fresh checkout with the existing synthetic proposal fixture so the check can run without credentials. The separate signed-device comparison against ESPN stays with issue #6.

@@ -1,0 +1,2 @@
+- [x] Add a shared test scheme for the native app and its synced league scenario.
+- [x] Verify the installed app on an iPhone simulator and link the result to issue #2.

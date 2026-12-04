@@ -97,6 +97,8 @@ The hook checks outgoing author, committer and annotated-tag emails, private fil
 
 ## Verify
 
+The [iPhone simulator check](.github/workflows/iphone-simulator.yml) builds the Xcode project and runs the `LeagueAcceptance` scheme inside the installed app. It checks a synced roster, both move types, ranking filters, standings and the scheduled forecast. To repeat it in Xcode, use a fresh checkout and a disposable iPhone simulator. Run the workflow’s synthetic league preparation step with a temporary directory for `RUNNER_TEMP`, then choose **Product → Test** in that scheme.
+
 ```sh
 node --test
 openspec validate --all --strict
