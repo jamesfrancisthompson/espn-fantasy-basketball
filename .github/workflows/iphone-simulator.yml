@@ -4,6 +4,7 @@ on:
     paths:
       - 'dist/**'
       - 'ios/**'
+      - 'openspec/specs/ios-app/**'
       - 'scripts/**'
       - 'test-support/**'
       - '.github/workflows/iphone-simulator.yml'

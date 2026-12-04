@@ -35,7 +35,7 @@ final class LeagueAppTests: XCTestCase {
         let browser = try await launchedInterface()
         XCTAssertEqual(browser.url?.host, "courtview.invalid")
         // Exercise the controls rendered by the installed app, including its bundled modules and data.
-        _ = try await browser.callAsyncJavaScript("""
+        let checks = """
             const find = selector => {
                 const node = document.querySelector(selector);
                 if (!node) throw Error("Missing control: " + selector);
@@ -51,8 +51,9 @@ final class LeagueAppTests: XCTestCase {
             };
             find('nav > button').click();
             chooseHalfLife('30');
-            while (document.querySelector('[name=rank-category]:not(:checked)')) {
-                find('[name=rank-category]:not(:checked)').click();
+            const unchecked = [...document.querySelectorAll('[name=rank-category]:not(:checked)')].map(input => input.value);
+            for (const category of unchecked) {
+                find('[name=rank-category][value=' + category + ']').click();
             }
             const footer = find('footer').innerText;
             const synced = new Date('2026-12-02T12:00:00Z').toLocaleString();
@@ -85,6 +86,7 @@ final class LeagueAppTests: XCTestCase {
             check(find('main h2').textContent === 'Club <1> vs. Club <2>', 'Scheduled opponent');
             check(find('main').innerText.includes('1000 trials') && find('.projection-table tbody').innerText.includes('Overall'),
                   'Scheduled matchup forecast');
-            """, arguments: [:], in: nil, contentWorld: .page)
+            """
+        _ = try await browser.evaluateJavaScript("(() => { \(checks)\nreturn true; })()")
     }
 }
