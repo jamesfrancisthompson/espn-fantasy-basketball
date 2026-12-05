@@ -1106,7 +1106,7 @@ async function init() {
       try {
         const next = await loadBrowserPair();
         if (!customData && next.season.scheduledLeague?.report.at !== data.scheduledLeague?.report.at) {
-          validatePair(next.season, next.schedule, { season: data, schedule });
+          validatePair(next.season, next.schedule, { season: data, schedule }, { sameFeed: true });
           setup(next.season, state);
           schedule = next.schedule;
           render();
