@@ -166,6 +166,7 @@ test("daily league run archives the original forecast, preserves output on failu
   assert.deepEqual((await run("2026-12-02")).proposals.freeAgents, []);
   match.winner = "HOME";
   scores[0].result = "WIN";
+  scores[11].result = "LOSS";
   league.status.currentMatchupPeriod = 8;
   league.scoringPeriodId += 7;
   league.status.transactionScoringPeriod += 7;
@@ -186,17 +187,24 @@ test("daily league run archives the original forecast, preserves output on failu
     assert.equal(evaluation.bands.reduce((n, band) => n + band.n, 0), 0);
   }
   match.winner = "AWAY";
-  scores[0].result = "LOSS";
   const corrected = await run("2026-12-12");
   assert.equal(corrected.evaluation.pending, 0);
   assert.equal(corrected.evaluation.metrics.matchup.n, 1);
   assert.equal(corrected.evaluation.bands.reduce((n, band) => n + band.wins, 0), 0);
+  assert.deepEqual(corrected.evaluation.metrics.pts, graded.evaluation.metrics.pts);
+  assert.deepEqual(corrected.evaluation.metrics.tov, graded.evaluation.metrics.tov);
   const db = new DatabaseSync(
     join(dirname(dirname(first.seasonPath)), "history.sqlite"),
     { readOnly: true },
   );
   try {
+    const storedGrade = () => JSON.parse(db.prepare("SELECT result FROM forecasts").get().result);
+    assert.deepEqual(storedGrade(), { categories: { pts: "a", tov: "b" }, outcome: "b" });
+    match.winner = "TIE";
+    const tied = await run("2026-12-13");
+    assert.deepEqual(storedGrade(), { categories: { pts: "a", tov: "b" }, outcome: "tie" });
     const result = replay(db, simulateMatchup);
+    assert.deepEqual(result.metrics, tied.evaluation.metrics);
     assert.deepEqual([result.checked, result.changed], [1, 0]);
   } finally {
     db.close();
