@@ -1,4 +1,6 @@
-import { esc, statText } from "./format.js";
+import { lineupRanks, planLineup } from "./lineup-forecast.js";
+import { simulateMatchup } from "./matchup-simulation.js";
+import { dateText, esc, statText } from "./format.js";
 import { categories } from "./model.js";
 
 const percent = (x) => (100 * x).toFixed(1) + "%";
@@ -113,14 +115,50 @@ function backtestTable({ pending, metrics, bands, flags = [] }) {
   );
 }
 
-export function scheduledMatchup(report, halfLife) {
+export function lineupForecastView(report, home, away, firstTeam, categories, state, rows, pool) {
+  const context = report.lineupContext;
+  if (!context.teams[home] || !context.teams[away])
+    return "<p>ESPN lineup or scoring data is missing for this pairing.</p>";
+  if (!categories.length) return "<p>Select a scoring category used by this league.</p>";
+  const ranks = lineupRanks(rows, categories, pool);
+  const sits = state.lineups[context.start] ?? [];
+  const [a, b] = [home, away].map(id =>
+    planLineup(context, context.teams[id], rows, ranks, state.halfLife, sits));
+  const prediction = simulateMatchup(a, b, categories);
+  const forecast = { home, away, input: { a, b }, dates: context, prediction };
+  const teamList = (id, plan) => {
+    const used = context.limit == null ? "" :
+      `<p>${context.teams[id].used} games used of ${context.limit} before the projection.</p>`;
+    const players = plan.details.map(d => {
+      const player = d.player;
+      const games = d.dates.map(day => dateText(day)).join(", ");
+      const reason = player.out ? "Unavailable" : !player.club ? "Unknown NBA team" :
+        !d.games.length ? "No season games" : "";
+      return `<label><input type="checkbox" data-project-player="${esc(player.id)}" data-week="${esc(context.start)}"
+        ${player.out ? "disabled" : d.excluded ? "" : "checked"}><span>${esc(player.name)}
+        <small>${esc([reason, games].filter(Boolean).join(" · ") || "No counted games")}</small></span>
+        <b>${d.left} left</b></label>`;
+    }).join("");
+    return `<section><h3>${esc(report.names[id])}</h3>${used}${players}</section>`;
+  };
+  const teams = firstTeam === home ? teamList(home, a) + teamList(away, b) : teamList(away, b) + teamList(home, a);
+  return forecastTable({ forecast, teamId: firstTeam, names: report.names }) +
+    '<details class="panel projection-players"><summary>Player availability &amp; counted games</summary>' +
+    '<p>Uncheck a player to project a missed game on each remaining date. Earned stats stay fixed.</p>' +
+    '<div class="lineup-grid">' + teams + '</div></details>';
+}
+
+export function scheduledMatchup(report, halfLife, state, rows, pool) {
   const current = report.forecast;
   const prediction = current?.halfLifeDays === halfLife
     ? current.prediction : current?.predictionsByHalfLife?.[halfLife];
   const forecast = prediction ? { ...current, prediction } : null;
   return (
     '<section class="panel">' +
-    forecastTable({ ...report, forecast }) +
+    (report.lineupContext && current && state
+      ? lineupForecastView(report, current.home, current.away, report.teamId,
+          report.lineupContext.categories, state, rows, pool)
+      : forecastTable({ ...report, forecast })) +
     (current && !forecast ? "<p>The next league sync will refresh the half-life projections.</p>" : "") +
     report.notices.map((n) => "<p>" + esc(n) + "</p>").join("") +
     '</section><details class="panel scorelines"><summary>Forecast backtesting</summary>' +

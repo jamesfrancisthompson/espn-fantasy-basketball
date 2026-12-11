@@ -1,11 +1,11 @@
+import { lineupRanks, planLineup } from "../dist/lineup-forecast.js";
 import {
   dateShift,
   keys,
 
-  rankWindowRows,
   winner,
 } from "../dist/model.js";
-import { ruledOut, weightedPlayerRows, minimumGames, halfLifeDays } from "../dist/free-agent-ratings.js";
+import { ruledOut, weightedPlayerRows, halfLifeDays } from "../dist/free-agent-ratings.js";
 export { assignSlots } from "../dist/league.js";
 import { assignSlots, boxScoreKeys, monday, nbaClub } from "../dist/league.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
@@ -189,6 +189,12 @@ export function projectedStarts(entries, rows, ranks, clubs, slots, lockedDay) {
   return { candidates, excluded };
 }
 
+const proClubs = [
+  "FA", "ATL", "BOS", "NOP", "CHI", "CLE", "DAL", "DEN", "DET", "GSW", "HOU",
+  "IND", "LAC", "LAL", "MIA", "MIL", "MIN", "BKN", "NYK", "ORL", "PHI",
+  "PHX", "POR", "SAC", "SAS", "OKC", "UTA", "WAS", "TOR", "MEM", "CHA",
+];
+
 export function buildForecasts(league, season, schedule, today, halfLife = halfLifeDays, onlyTeam) {
   const items = league.settings.scoringSettings.scoringItems;
   const cats = keys.filter((k) =>
@@ -235,42 +241,58 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
       "ESPN scoring day and the game calendar have not aligned yet.",
     );
   const roster = league.settings.rosterSettings;
-  if (
-    Object.keys(roster.lineupSlotStatLimits ?? {}).length ||
-    !roster.lineupSlotCounts
-  )
+  const limits = Object.entries(roster.lineupSlotStatLimits ?? {});
+  // ESPN basketball uses slot 15 (all players), stat 42 (games played),
+  // and stores the H2H limit per scoring day.
+  if (!roster.lineupSlotCounts || limits.some(([slot, limit]) =>
+    slot !== "15" || limit?.statId !== 42 || !Number.isFinite(limit.limitValue) || limit.limitValue < 0))
     return issue("Projection unavailable for this league’s lineup limits.");
+  const start = dates.start < firstGameDay ? firstGameDay : dates.start;
+  const daysInPeriod = (Date.parse(dates.end) - Date.parse(start)) / 86400000 + 1;
+  const limitPerDay = limits[0]?.[1].limitValue ?? null;
+  const context = {
+    ...dates, today, categories: cats, slots: roster.lineupSlotCounts,
+    weekly: roster.lineupLocktimeType === "FIRSTGAME_WEEKLY",
+    limitPerDay,
+    limit: limitPerDay == null ? null : Math.round(limitPerDay * daysInPeriod),
+    days: [...clubsByDate(schedule, today, dates.end)]
+      .sort(([a], [b]) => a.localeCompare(b)).map(([day, clubs]) => [day, [...clubs]]),
+    teams: {},
+  };
   const projections = weightedPlayerRows(season.players, season.asOf, halfLife, schedule);
-  const rows = new Map(projections.map((r) => [r.player.id, r]));
-  const ranks = new Map(
-    rankWindowRows(projections.filter(row => row.gp >= minimumGames), cats, new Set(season.raterPlayerIds)).map((r) => [
-      r.player.id,
-      r.rank,
-    ]),
-  );
-  const clubs = clubsByDate(schedule, today, dates.end);
-  const teams = new Map(league.teams.map((t) => [t.id, t]));
+  const rows = new Map(projections.map(row => [row.player.id, row]));
+  const ranks = lineupRanks(rows, cats, new Set(season.raterPlayerIds));
+  const teams = new Map(league.teams.map(t => [t.id, t]));
   function project(side) {
-    const actual = actualScore(
-      side,
-      cats,
-      today === dates.start || today === firstGameDay,
-    );
-    const entries =
-      side.rosterForCurrentScoringPeriod?.entries ??
-      teams.get(side.teamId)?.roster.entries;
-    if (!entries || !actual) return null;
-    const { candidates, excluded } = projectedStarts(
-      entries, rows, ranks, clubs, roster.lineupSlotCounts, today,
-    );
-    return {
-      actual,
-      stats: { pts: actual.pts },
-      details: candidates
-        .filter((c) => c.left)
-        .map(({ player, games, left }) => ({ player, games, left, halfLife })),
-      excluded,
-    };
+    const firstDay = today === start;
+    const actual = actualScore(side, cats, firstDay);
+    const roster = teams.get(side.teamId)?.roster?.entries;
+    const entries = side.rosterForCurrentScoringPeriod?.entries ?? roster;
+    if (!actual || !entries) return null;
+    const counter = side.cumulativeScore?.statBySlot?.[15];
+    const used = counter?.statId === 42 ? counter.value : firstDay && !counter ? 0 : null;
+    if (context.limit != null && (!Number.isSafeInteger(used) || used < 0)) return null;
+    const current = new Map(roster?.map(r => [r.playerId, r.playerPoolEntry]));
+    const players = entries.map(entry => {
+      const id = String(entry.playerId);
+      const pool = entry.playerPoolEntry;
+      const currentPool = current.get(entry.playerId);
+      const info = { ...currentPool?.player, ...pool?.player };
+      return {
+        id, name: info.fullName ?? rows.get(id)?.player.name ?? id,
+        club: proClubs[info.proTeamId] ?? nbaClub(rows.get(id)?.player.team),
+        slot: entry.lineupSlotId, eligible: info.eligibleSlots ?? [],
+        locked: pool?.lineupLocked ?? currentPool?.lineupLocked ?? true,
+        out: entry.lineupSlotId === 13 || ruledOut(info.injuryStatus),
+      };
+    });
+    const team = { players, actual, used: used ?? 0 };
+    context.teams[side.teamId] = team;
+    const plan = planLineup(context, team, rows, ranks, halfLife);
+    // Keep archived replay inputs compact and compatible with earlier runs.
+    plan.details = plan.details.filter(d => d.left && d.games.length)
+      .map(({ player, left, games }) => ({ player: { id: player.id }, left, games, halfLife }));
+    return plan;
   }
   for (const match of league.schedule) {
     if (
@@ -285,7 +307,7 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
       b = project(match.away);
     if (!a || !b) {
       notices.push(
-        "Missing official category totals or lineup for matchup " +
+        "Missing official category totals, games-used counter or lineup for matchup " +
           match.id +
           ".",
       );
@@ -302,7 +324,7 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
       baseline: baseline(input, dateShift(season.asOf, -14)),
     });
   }
-  return { forecasts, notices, categories: cats };
+  return { forecasts, notices, categories: cats, context };
 }
 
 export function majority(results) {

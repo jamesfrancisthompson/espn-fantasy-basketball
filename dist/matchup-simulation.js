@@ -8,7 +8,7 @@ const tally = () => ({ a: 0, b: 0, tie: 0, na: 0 });
 function teamSampler(team) {
   const recorded = boxScoreKeys.map((key) => team.actual[key]);
   const players = team.details
-    .filter((d) => !d.excluded && !d.issue && d.left > 0)
+    .filter((d) => !d.excluded && !d.issue && d.left > 0 && d.games.length)
     .map((d) => ({
       left: d.left,
       draw: fitPlayerBoxScore(d.games, d.halfLife),
