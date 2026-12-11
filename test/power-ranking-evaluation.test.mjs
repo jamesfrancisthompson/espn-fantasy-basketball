@@ -72,6 +72,26 @@ test("freezes both pre-week models, scores matched results once and applies corr
   assert.equal(read("provisional").forecasts, issued.forecasts);
   assert.equal(powerRankingTestView(undefined), "");
 
+  for (const observation of [
+    [],
+    [{ ...match, winner: "UNDECIDED", away: { teamId: 3 } }],
+    [{ ...match, winner: "UNKNOWN" }],
+    [{ ...match, home: { teamId: 1 } }],
+  ]) {
+    league.schedule = observation;
+    assert.deepEqual(run("2026-12-17").groups, corrected.groups);
+  }
+  league.schedule = [match];
+  match.winner = "UNDECIDED";
+  for (const group of Object.values(run("2026-12-18").groups)) {
+    assert.equal(group.pending, 1);
+    assert.equal(group.graded, 0);
+    assert.deepEqual(group.metrics, {});
+  }
+  assert.deepEqual(read("provisional"), issued);
+  match.winner = "AWAY";
+  assert.deepEqual(run("2026-12-19").groups, corrected.groups);
+
   db.exec("DELETE FROM ranking_trials");
   match.winner = "UNDECIDED";
   assert.deepEqual(run("2026-12-07").groups, {});

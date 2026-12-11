@@ -178,6 +178,19 @@ test("daily league run archives the original forecast, preserves output on failu
     1,
   );
   assert.equal((await run("2026-12-09")).evaluation.metrics.matchup.n, 1);
+  match.winner = "UNDECIDED";
+  for (const day of ["2026-12-10", "2026-12-11"]) {
+    const { evaluation } = await run(day);
+    assert.equal(evaluation.pending, 1);
+    assert.deepEqual(evaluation.metrics, {});
+    assert.equal(evaluation.bands.reduce((n, band) => n + band.n, 0), 0);
+  }
+  match.winner = "AWAY";
+  scores[0].result = "LOSS";
+  const corrected = await run("2026-12-12");
+  assert.equal(corrected.evaluation.pending, 0);
+  assert.equal(corrected.evaluation.metrics.matchup.n, 1);
+  assert.equal(corrected.evaluation.bands.reduce((n, band) => n + band.wins, 0), 0);
   const db = new DatabaseSync(
     join(dirname(dirname(first.seasonPath)), "history.sqlite"),
     { readOnly: true },
