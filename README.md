@@ -23,3 +23,7 @@ The native app runs offline on iPhone and iPad with iOS 17 or later. Open `ios/C
   - Generates grouped bar plots for matchup comparisons ([`src/viz/plots.py`](src/viz/plots.py)).
 - **Testing**:  
   - Unit tests for config, API, stat processing, matchup logic, and plotting ([`tests/`](tests/)).
+
+## Repository checks
+
+Follow [CODE_WORKFLOW.md](CODE_WORKFLOW.md) to install the commit checks. Run `sh scripts/verify.sh` from the repository root.
