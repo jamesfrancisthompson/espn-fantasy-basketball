@@ -538,6 +538,15 @@ footer,
 footer {
   margin-top: 24px;
 }
+#roster-status {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#roster-status.stale {
+  color: #784410;
+  font-weight: bold;
+}
 .empty {
   margin: 16px 0;
   padding: 18px 0;
