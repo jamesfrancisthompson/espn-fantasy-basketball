@@ -21,6 +21,8 @@ Free agents need five season appearances. ESPN transaction eligibility and drop 
 
 **Player Rankings**, Free Agents and Trades rate expected production per team game. Courtview weights the share of known team fixtures played with the selected half-life, starting at the first matching appearance on the current club’s schedule. With no matching history it assumes full participation. ESPN players listed as out, on injury reserve or suspended project for zero production. Move simulations use the same availability for scheduled starters. The table shows season games played through the snapshot date. **Compare Players** shows weighted category averages per appearance and highlights the better comparable value. Tap either player name and choose one player from your roster and one from outside it, in either order. The impact pane previews the replacement even when it lowers your projected odds or falls outside the suggestions. For a player on another named team, the preview swaps both rosters. The ESPN eight-category preset selects the categories, and turnovers remain enabled by default.
 
+In **Player Rankings**, search by player name or NBA team and use the ownership filter to find your roster, free agents or opponents. Filtered players keep their overall ranks. Tap a name to compare, then use **Player Rankings** or browser Back to return to that player in the list.
+
 ## iOS app
 
 Open `ios/Courtview.xcodeproj` in Xcode 15 or newer. The build uses Node.js 24 or newer to package the app interface, app mark, fonts and the two local snapshots from **Prepare app data**. If Xcode cannot find Node, add a user-defined build setting named `NODE_BINARY` with the absolute path from `command -v node`.

@@ -67,6 +67,7 @@ let data,
   lastMoveMode = "agents",
   state,
   query = "",
+  rosterFilter = "all",
   listPage = 0,
   customData = false;
 let storageMessage = "",
@@ -552,77 +553,60 @@ function moveView() {
   const tradeMethod = trades ? `<details class="explain"><summary>How suggestions are chosen</summary><p>Players must be within ${maxTradeGap} in availability-adjusted average nine-category z-score. Your roster must improve in your selected categories. The partner’s fit uses league scoring categories when available. Gains in below-average categories count double until they reach average. Consider each offer separately. Simulated offers must raise your average win probability against the league. The largest increase comes first. Where probabilities are unavailable, offers are ordered by category fit. Positions are shown for checking lineup fit.</p></details>` : "";
   return `<div class="move-tools">${selector}${note}${trades ? "" : method}</div>${list || `<div class="empty">${empty}</div>`}${tradeMethod}`;
 }
-function listTools() {
-  return '<div class="list-tools">' + searchField("Search players…") + '</div>';
+const rosterFilters = { all: "All players", mine: "Your roster", free: "Free agents", opponents: "Opponents" };
+
+function rankedPlayerRow(row) {
+  const { player, rank, gp, score, availability } = row;
+  const ownerLabel = esc(titles[ownership(player.id)]);
+  const available = Math.round(100 * availability) + "%";
+  const injury = ruledOut(player.injuryStatus) ? " · " + esc(player.injuryStatus.replaceAll("_", " ").toLowerCase()) : "";
+  return `<tr>
+    <td class="rank-number">#${rank}</td>
+    <th scope="row" class="rank-player"><button data-compare="${esc(player.id)}">
+      <span class="rank-name"><span class="sr-only">Compare </span>${esc(player.name)} <span class="disclosure" aria-hidden="true"></span></span>
+      <small>${esc(player.team)} · ${esc(player.pos)}${injury}<span class="compact-stat"> · ${ownerLabel}</span></small>
+      <small class="compact-stat">${gp} games · Est. availability ${available}</small></button></th>
+    <td class="wide-stat numeric">${gp}</td><td class="rank-rating numeric">${score.toFixed(2)}</td>
+    <td class="wide-stat numeric">${available}</td><td class="wide-stat">${ownerLabel}</td></tr>`;
 }
-function listBody() {
-  let list = rows;
+
+function renderRankedList() {
   const needle = normalize(query.trim());
-  if (needle)
-    list = list.filter((r) =>
-      normalize(r.player.name + " " + r.player.team).includes(needle),
-    );
+  const list = rows.filter(({ player }) => {
+    const owner = ownership(player.id);
+    const matchesOwner = rosterFilter === "all" || rosterFilter === owner ||
+      (rosterFilter === "opponents" && owner !== "mine" && owner !== "free");
+    return matchesOwner && normalize(player.name + " " + player.team).includes(needle);
+  });
   const size = 25,
     pages = Math.max(1, Math.ceil(list.length / size));
   listPage = Math.min(listPage, pages - 1);
-  const allHeaders = ["Rank", "Player", "Season GP", "Projected rating", "Est. availability", "Ownership", ""];
-  const body = list
-    .slice(listPage * size, (listPage + 1) * size)
-    .map((r) => {
-      const p = r.player,
-        id = esc(p.id),
-        status = ownership(p.id);
-      return (
-        "<tr><td>#" +
-        r.rank +
-        "</td><td>" +
-        playerName(p, ruledOut(p.injuryStatus) ? p.injuryStatus.replaceAll("_", " ").toLowerCase() : undefined) +
-        "</td><td>" +
-        r.gp +
-        "</td>" +
-        "<td>" +
-        r.score.toFixed(2) +
-        "</td><td>" + Math.round(100 * r.availability) + "%" +
-        "</td><td>" +
-        esc(titles[status]) +
-        "</td>" +
-        '<td><button class="row-action" data-compare="' +
-        id +
-        '">Compare</button></td></tr>'
-      );
-    })
-    .join("");
-  const empty = needle ? "No ranked players match your search." :
-    `Players need ${minimumGames} season appearances to receive a projected rank.`;
-  return (
-    '<div class="scroll-table"><table class="list-table"><thead><tr>' +
-    allHeaders.map((s) => "<th>" + s + "</th>").join("") +
-    "</tr></thead><tbody>" +
-    body +
-    "</tbody></table></div>" +
-    (!body ? '<p class="empty">' + empty + "</p>" : "") +
-    '<div class="pager"><span>' +
-    list.length +
-    (list.length === 1 ? " player" : " players") +
-    '</span><div><button data-step="-1" ' +
-    (!listPage ? "disabled" : "") +
-    ">Previous</button><span>" +
-    (listPage + 1) +
-    " / " +
-    pages +
-    '</span><button data-step="1" ' +
-    (listPage === pages - 1 ? "disabled" : "") +
-    ">Next</button></div></div>"
-  );
+  const start = listPage * size, end = Math.min(start + size, list.length);
+  const count = list.length === 1 ? "1 player" : `${list.length} players`;
+  document.getElementById("rank-count").textContent = list.length > 1 ? `${start + 1}–${end} of ${count}` : count;
+  const body = document.getElementById("list-body");
+  if (!list.length) {
+    const filtered = needle || rosterFilter !== "all";
+    const reason = filtered ? "No players match these filters." :
+      `Players need ${minimumGames} season appearances to receive a projected rank.`;
+    body.innerHTML = `<div class="empty"><h2>No ranked players</h2><p>${reason}</p>
+      ${filtered ? '<button class="outline" data-action="clear-list">Clear filters</button>' : ""}</div>`;
+    return;
+  }
+  body.innerHTML = `<table class="list-table" aria-label="Player rankings"><thead><tr>
+    <th scope="col">Rank</th><th scope="col">Player</th><th scope="col" class="wide-stat numeric">Season GP</th>
+    <th scope="col" class="numeric" aria-label="Projected rating"><span class="wide-stat">Projected rating</span><span class="compact-stat">Rating</span></th><th scope="col" class="wide-stat numeric">Est. availability</th>
+    <th scope="col" class="wide-stat">Ownership</th></tr></thead>
+    <tbody>${list.slice(start, end).map(rankedPlayerRow).join("")}</tbody></table>
+    ${pages > 1 ? `<div class="pager"><button data-step="-1" ${listPage ? "" : "disabled"}>Previous</button>
+      <span>Page ${listPage + 1} of ${pages}</span><button data-step="1" ${end === list.length ? "disabled" : ""}>Next</button></div>` : ""}`;
 }
 function listing() {
-  return (
-    '<section class="list-panel">' +
-    listTools() +
-    '<div id="list-body">' +
-    listBody() +
-    "</div></section>"
-  );
+  return `<section class="list-panel"><div class="list-tools">
+    ${searchField("Name or team")}
+    <label class="roster-filter"><span class="sr-only">Ownership</span><select id="roster-filter">${Object.entries(rosterFilters).map(([value, label]) =>
+      `<option value="${value}" ${value === rosterFilter ? "selected" : ""}>${label}</option>`).join("")}</select>${icon("down", 13)}</label>
+    <span id="rank-count" role="status"></span></div><div id="list-body"></div></section>`;
 }
 function pageContent() {
   if (moveModes.includes(page)) return moveView();
@@ -639,6 +623,7 @@ function renderAnalysis() {
   rankings();
   document.getElementById("main").innerHTML = pageContent() +
     `<footer>${data.scheduledLeague ? esc(data.scheduledLeague.report.team) + " · Synced " + esc(new Date(data.scheduledLeague.report.at).toLocaleString()) + " · " : ""}${esc(data.season)} · <button data-action="data">Game logs through ${dateText(data.asOf, true)}</button></footer>`;
+  if (page === "rankings") renderRankedList();
 }
 function render() {
   if (moveModes.includes(page)) lastMoveMode = page;
@@ -649,13 +634,19 @@ function render() {
     `<main id="main" aria-label="${title}" class="${moveModes.includes(page) ? "moves-screen" : ""}" tabindex="-1"></main>`;
   renderAnalysis();
 }
-function goPage(next) {
+function goPage(next, selectedRankedPlayer = null) {
   const switchingModes = moveModes.includes(page) && moveModes.includes(next);
+  let rankedList = null;
+  if (page === "rankings") {
+    const current = { query, rosterFilter, listPage, player: selectedRankedPlayer };
+    history.replaceState({ rankedList: current }, "");
+    if (selectedRankedPlayer) rankedList = current;
+  } else if (page === "compare" && next === "rankings") {
+    rankedList = history.state?.rankedList;
+  }
   page = Object.hasOwn(pageNames, next) ? next : "agents";
-  query = "";
-  listPage = 0;
-  if (location.hash !== "#" + page) history.pushState(null, "", "#" + page);
-  render();
+  if (location.hash !== "#" + page) history.pushState({ rankedList }, "", "#" + page);
+  if (renderDestination()) return;
   if (switchingModes) {
     app
       .querySelector('input[name="move-mode"]:checked')
@@ -664,6 +655,15 @@ function goPage(next) {
   }
   window.scrollTo(0, 0);
   document.querySelector("#main").focus({ preventScroll: true });
+}
+function renderDestination() {
+  const list = page === "rankings" ? history.state?.rankedList : null;
+  if (list) ({ query, rosterFilter, listPage } = list);
+  render();
+  if (!list?.player) return false;
+  const button = app.querySelector(`.list-table [data-compare="${CSS.escape(list.player)}"]`);
+  button?.focus();
+  return Boolean(button);
 }
 function showDialog(title, body) {
   dialog.innerHTML =
@@ -904,7 +904,8 @@ document.addEventListener("click", async (e) => {
   }
   if (d.step) {
     listPage += Number(d.step);
-    document.querySelector("#list-body").innerHTML = listBody();
+    renderRankedList();
+    app.querySelector(".list-table [data-compare]")?.focus();
     return;
   }
   if (d.compare) {
@@ -912,10 +913,19 @@ document.addEventListener("click", async (e) => {
     state.a = comparisonA === d.compare ? state.b : comparisonA;
     state.b = d.compare;
     persist();
-    goPage("compare");
+    goPage("compare", page === "rankings" ? d.compare : null);
     return;
   }
   switch (d.action) {
+    case "clear-list":
+      query = "";
+      rosterFilter = "all";
+      listPage = 0;
+      app.querySelector("#list-search").value = "";
+      app.querySelector("#roster-filter").value = rosterFilter;
+      renderRankedList();
+      app.querySelector("#list-search").focus();
+      break;
     case "free-agent-method": {
       const eligibility = data.scheduledLeague
         ? " The latest ESPN sync checks the transaction period, waiver status, drop restrictions, acquisition limits and roster fit."
@@ -975,6 +985,12 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
+  if (el.id === "roster-filter") {
+    rosterFilter = el.value;
+    listPage = 0;
+    renderRankedList();
+    return;
+  }
   if (el.id === "half-life") {
     const days = Number(el.value);
     if (!halfLifeOptions.includes(days)) return;
@@ -1049,7 +1065,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "list-search") {
     query = e.target.value;
     listPage = 0;
-    document.querySelector("#list-body").innerHTML = listBody();
+    renderRankedList();
   }
   if (e.target.id === "pick-search") pickResults(e.target.value);
 });
@@ -1057,9 +1073,7 @@ window.addEventListener("popstate", () => {
   page = Object.hasOwn(pageNames, location.hash.slice(1))
     ? location.hash.slice(1)
     : "agents";
-  query = "";
-  listPage = 0;
-  render();
+  renderDestination();
 });
 async function init() {
   let saved = {},

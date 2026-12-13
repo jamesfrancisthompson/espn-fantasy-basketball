@@ -428,7 +428,6 @@ button.move-grid {
 }
 .link-button,
 .league-notice button,
-.row-action,
 footer button {
   color: var(--ink);
   padding: 2px 0;
@@ -504,6 +503,146 @@ select {
   width: 100%;
   background: none;
   border: 0;
+}
+.list-panel {
+  padding-top: 5px;
+}
+.list-tools {
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.list-tools .search-field {
+  width: min(310px, 100%);
+  min-height: 44px;
+  border-color: var(--line);
+}
+.list-tools select,
+.list-panel .pager button {
+  min-height: 44px;
+}
+.roster-filter {
+  position: relative;
+}
+.roster-filter select {
+  appearance: none;
+  padding-right: 29px;
+  border-color: var(--line);
+  font-size: 16px;
+}
+.roster-filter .icon {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+#rank-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.list-table .numeric {
+  text-align: right;
+}
+.list-table thead th {
+  color: var(--paper);
+  background: #2e4037;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.list-table :is(th, td) {
+  overflow-wrap: anywhere;
+}
+.list-table .rank-number {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.rank-player {
+  text-align: left;
+}
+.rank-player button {
+  display: block;
+  min-height: 44px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+}
+.rank-name {
+  font-weight: 700;
+  color: var(--green);
+  font-size: 17px;
+  line-height: 1.2;
+}
+.rank-player button:is(:hover, :focus-visible) .rank-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rank-name .disclosure {
+  display: inline-block;
+  vertical-align: 0.15em;
+  border-color: currentColor;
+}
+.rank-player small {
+  font-size: 13px;
+  line-height: 1.3;
+}
+.rank-rating {
+  font-size: 18px;
+  font-weight: 700;
+}
+.list-table .compact-stat {
+  display: none;
+}
+.list-panel .pager {
+  margin-top: 12px;
+}
+.list-panel .empty {
+  padding: 24px 0;
+}
+.list-panel .empty p {
+  margin: 6px 0 12px;
+}
+@media (max-width: 700px) {
+  .list-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .list-tools .search-field {
+    width: 100%;
+    gap: 5px;
+    padding-inline: 7px;
+  }
+  #rank-count {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+  .list-table {
+    table-layout: fixed;
+  }
+  .list-table .wide-stat {
+    display: none;
+  }
+  .list-table span.compact-stat {
+    display: inline;
+  }
+  .list-table small.compact-stat {
+    display: block;
+  }
+  .list-table thead th:first-child {
+    width: 3rem;
+  }
+  .list-table thead .numeric:not(.wide-stat) {
+    width: 4rem;
+  }
+  .list-table tbody :is(td, th) {
+    vertical-align: top;
+    padding-block: 10px;
+  }
+  .list-table .rank-number,
+  .list-table .rank-rating {
+    padding-top: 12px;
+  }
 }
 .scroll-table {
   overflow-x: auto;

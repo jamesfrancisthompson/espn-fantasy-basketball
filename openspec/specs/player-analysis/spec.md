@@ -32,6 +32,16 @@ Every analysis tool SHALL share one persisted Half-life setting, defaulting to 3
 - WHEN a manager changes Half-life and follows a player into Compare Players
 - THEN the ranking, proposal and comparison use the same weighted per-game categories and rating. A player with five season appearances stays eligible through an absence.
 
+#### Scenario: Browse rankings on a phone
+- WHEN a manager scans Player Rankings at a viewport width of 320 pixels or wider
+- THEN rank, player name, NBA team, position, injury designation when applicable, ownership, season games, projected rating and estimated availability are visible without horizontal scrolling. The player name opens Compare Players. Wider layouts align the metrics in columns.
+
+#### Scenario: Narrow and review the ranked list
+- WHEN a manager searches by player name or NBA team and selects all players, their roster, free agents or opponents
+- THEN the matching players keep their overall ranks. The list shows its result range, starts on the first page after a filter change, and offers a way to clear the list filters from an empty result.
+- WHEN a manager opens a player and returns via Player Rankings or browser Back
+- THEN the list retains its search, ownership filter and page, and returns focus to the reviewed player when still present. An updated player pool limits the page to the available results.
+
 #### Scenario: A manager punts turnovers
 - WHEN the manager deselects TO
 - THEN both player ranks and active category comparisons update across all analysis views.

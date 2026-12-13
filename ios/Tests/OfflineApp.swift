@@ -164,6 +164,59 @@ struct OfflineApp {
             """, arguments: [:], in: nil, contentWorld: .page)
 
         try await waitFor("!document.querySelector('[data-page=roster],[data-owner]')", in: web)
+        web.setFrameSize(NSSize(width: 320, height: 800))
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('nav [data-page=rankings]').click();
+            const rankedRows = () => [...document.querySelectorAll('.list-table tbody tr')];
+            const setFilter = (id, value, event) => {
+                const el = document.getElementById(id);
+                el.value = value;
+                el.dispatchEvent(new Event(event, {bubbles:true}));
+            };
+            const first = rankedRows()[0];
+            const owner = first.cells[5].textContent;
+            const mine = courtviewResources.season.scheduledLeague?.teams.mine ?? 'My roster';
+            const group = owner === mine ? 'mine' : owner === 'Free agent' ? 'free' : 'opponents';
+            for (const row of rankedRows()) {
+                const rect = row.querySelector('button').getBoundingClientRect();
+                if (rect.left < 0 || rect.right > innerWidth || rect.height < 44 ||
+                    !row.innerText.includes(row.cells[5].textContent) ||
+                    !row.innerText.includes(row.cells[2].textContent + ' games') ||
+                    !row.innerText.includes('Est. availability ' + row.cells[4].textContent))
+                    throw Error('Ranked player details or action missing at phone width');
+            }
+            if (document.querySelector('.list-table').getBoundingClientRect().right > innerWidth)
+                throw Error('Rankings require horizontal scrolling');
+            setFilter('roster-filter', group, 'change');
+            const matched = rankedRows();
+            if (!matched.length || matched[0].cells[0].textContent !== first.cells[0].textContent ||
+                matched.some(row => {
+                    const label = row.cells[5].textContent;
+                    return group === 'opponents' ? [mine, 'Free agent'].includes(label) : label !== owner;
+                })) throw Error('Ownership filter changed ranks or included the wrong roster');
+            const sample = first.querySelector('.rank-name').textContent.replace(/^Compare /, '').trim();
+            setFilter('list-search', sample, 'input');
+            if (!rankedRows().length || rankedRows()[0].cells[0].textContent !== first.cells[0].textContent)
+                throw Error('Combined player search');
+            rankedRows()[0].querySelector('button').click();
+            document.querySelector('nav [data-page=rankings]').click();
+            if (document.querySelector('#roster-filter').value !== group ||
+                document.querySelector('#list-search').value !== sample ||
+                document.activeElement !== rankedRows()[0].querySelector('button')) throw Error('Return to filtered rankings');
+            setFilter('list-search', 'no-such-ranked-player', 'input');
+            if (rankedRows().length || document.querySelector('#rank-count').textContent !== '0 players')
+                throw Error('Empty rankings search');
+            document.querySelector('[data-action=clear-list]').click();
+            if (document.activeElement.id !== 'list-search' || document.querySelector('#roster-filter').value !== 'all' ||
+                document.querySelector('#list-search').value !== '') throw Error('Clear list filters');
+            document.querySelector('[data-step="1"]')?.click();
+            const rangeBeforeReview = document.querySelector('#rank-count').textContent;
+            const reviewed = rankedRows().at(-1).querySelector('button').dataset.compare;
+            rankedRows().at(-1).querySelector('button').click();
+            history.back();
+            """)
+        try await waitFor("location.hash === '#rankings' && document.activeElement.dataset.compare === reviewed && document.querySelector('#rank-count').textContent === rangeBeforeReview", in: web)
+        web.setFrameSize(NSSize(width: 390, height: 800))
         _ = try await web.evaluateJavaScript("""
             document.querySelector('[data-action=data]').click();
             const input = document.querySelector('#data-file');
@@ -325,6 +378,6 @@ struct OfflineApp {
                 }
                 """, arguments: ["season": season], in: nil, contentWorld: .page)
         }
-        print("Passed paired suggestions, offline screens, read-only rosters, import priority, hosted refresh, failure recovery and cache reuse.")
+        print("Passed paired suggestions, ranked player browsing, offline screens, read-only rosters, import priority, hosted refresh, failure recovery and cache reuse.")
     }
 }
