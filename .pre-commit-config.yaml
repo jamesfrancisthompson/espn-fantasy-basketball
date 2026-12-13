@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: project-setup
+        name: Check repository setup
+        entry: sh scripts/check-setup.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: staged-secrets
+        name: Scan staged changes for secrets
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+        always_run: true

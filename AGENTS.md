@@ -7,3 +7,5 @@
 - Configure Git with your GitHub no-reply email. Install Gitleaks v8 and run `sh scripts/install-public-push-check.sh` from each new checkout. Run it again after changes to the checker. The installed hook checks outgoing history before upload, including both commit email fields.
 - Keep private league feeds, credentials, generated snapshots and device bundles local. See the public publishing instructions in `COURTVIEW.md`.
 - Roll back a published change with `git revert <commit>`. Verify and push the revert. For a multi-commit rollback, revert dependent changes newest first. Rebuild or redeploy from the reverted source to update installed copies.
+
+Follow [CODE_WORKFLOW.md](CODE_WORKFLOW.md) for setup. Run `sh scripts/verify.sh` before implementation and delivery.

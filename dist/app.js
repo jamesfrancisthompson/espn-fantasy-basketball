@@ -1,5 +1,6 @@
 import { freeAgentModel, weightedPlayerRows, playerRatings, ruledOut, minimumGames, protectRosteredPercent } from "./free-agent-ratings.js";
 import { powerRankingModel } from "./power-rankings.js";
+import { compareScheduledMove } from "./comparison-projections.js";
 import { evaluateMoves } from "./trade-simulation.js";
 import { halfLifeDays, halfLifeOptions } from "./recency.js";
 import { downloadPair, feedDirectory, rosterFreshness, validatePair } from "./feed.js";
@@ -37,6 +38,13 @@ const pageNames = {
   projector: "Matchup Projector",
 };
 const icons = {
+  moves: '<path d="M3 7h16m-5-5 5 5-5 5M21 17H5m5-5-5 5 5 5"/>',
+  compare: '<rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/>',
+  rankings: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1"/>',
+  projector: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M12 5v14"/><circle cx="12" cy="12" r="3"/>',
+  teams: '<path d="M3 20v-6h5v6m2 0V9h5v11m2 0V4h5v16"/>',
+  data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v13c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  back: '<path d="m10 5-7 7 7 7M3 12h18"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   check: '<path d="m5 12 4 4 10-10"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -66,6 +74,7 @@ let data,
   lastMoveMode = "agents",
   state,
   query = "",
+  rosterFilter = "all",
   listPage = 0,
   customData = false;
 let storageMessage = "",
@@ -204,8 +213,10 @@ function rankings() {
 function ownership(id) {
   return Object.hasOwn(state.ownership, id) ? state.ownership[id] : "free";
 }
-function nav(key, label = pageNames[key]) {
-  return `<button data-page="${key}" ${key === page ? 'aria-current="page"' : ""}>${label}</button>`;
+function nav(key, shortLabel, symbol = key) {
+  const label = symbol === "moves" ? "Moves" : pageNames[key];
+  return `<button data-page="${key}" aria-label="${label}" ${key === page ? 'aria-current="page"' : ""}>${icon(symbol, 19)}
+    <span class="nav-full">${label}</span><span class="nav-short">${shortLabel}</span></button>`;
 }
 const moveModes = ["agents", "trades"];
 function rankingFilters() {
@@ -228,9 +239,10 @@ function rankingFilters() {
         <button type="button" class="link-button" data-action="method">How rankings work</button>
       </div></details>`}</div>`;
 }
-function navigation() {
-  return `<header class="masthead"><div class="mast-inner"><nav aria-label="Main navigation">${nav(lastMoveMode, "Moves")}${nav("compare")}${nav("rankings")}${nav("projector")}${nav("teams")}</nav>
-    ${rankingFilters()}</div></header>`;
+function navigation(title) {
+  return `<header class="masthead"><nav aria-label="Main navigation">${nav(lastMoveMode, "Moves", "moves")}${nav("compare", "Compare")}${nav("rankings", "Players")}${nav("projector", "Matchup")}${nav("teams", "Teams")}</nav></header>
+    <div class="mast-inner"><div class="tool-title"><p>${data.scheduledLeague ? esc(data.scheduledLeague.report.team) + " · " : ""}<span id="roster-status" role="status"></span></p><h1>${title}</h1></div>
+    ${rankingFilters()}<button class="data-entry" data-action="data" aria-haspopup="dialog">${icon("data", 16)} Data Manager</button></div>`;
 }
 function comparisonHeader(side) {
   const player = players.get(state[side]);
@@ -329,7 +341,7 @@ function categoryDetail(impact, shifts) {
     const rank = simulated ? `<td>${place(c.rankBefore)} → ${place(c.rankAfter)}</td>` : "";
     return `<tr><th scope="row">${esc(label)}</th>${rank}<td>${fmt(c.before)}</td><td>${fmt(c.after)}</td><td>${delta}</td></tr>`;
   }).join("");
-  return `<table class="trade-odds"><caption>${simulated ? "Your category power rankings" : "Your category strength"}</caption><thead><tr><th>Category</th>${simulated ? "<th>Rank</th>" : ""}<th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>
+  return `<table class="trade-odds category-strength"><caption>${simulated ? "Your category power rankings" : "Your category strength"}</caption><thead><tr><th>Category</th>${simulated ? "<th>Rank</th>" : ""}<th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>
     <p>${simulated ? "Scores average your simulated results against the league in a three-start week. A category win counts one and a tie counts half." : "Strength adds your roster’s standardized player ratings. Higher is better in every category."}</p>`;
 }
 function moveDetail(impact, partner, shifts) {
@@ -343,8 +355,32 @@ function moveDetail(impact, partner, shifts) {
     return ranks + "<p>Refresh the private league snapshot to include free-agent lineup eligibility.</p>";
   const table = impact.matchups.map(m => `<tr><th scope="row">${esc(state.teams[m.id])}${m.id === current ? " · Current opponent" : ""}</th><td>${percent(m.before)}</td><td>${percent(m.after)}</td><td>${pp(m.after == null || m.before == null ? null : m.after - m.before)}</td></tr>`).join("");
   const cats = categories.filter(([k]) => context.categories.includes(k)).map(([,name]) => name).join(", ");
-  return ranks + `<table class="trade-odds"><caption>Your matchup win probability</caption><thead><tr><th>Opponent</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${table}</tbody></table>
+  return ranks + `<table class="trade-odds"><caption>All opponents from a level start</caption><thead><tr><th>Opponent</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${table}</tbody></table>
     <p>${dateText(context.start)}–${dateText(context.end)} · 1,000 trials per opponent, starting level. Each team fields eligible players with season game logs. Lineups prioritize player rank. Each selected starter plays with their estimated availability. League scoring uses ${cats}. Ties count separately from wins.</p>`;
+}
+function scheduledComparisonView(projection) {
+  if (projection.reason) return `<p><strong>Matchup projections</strong> · ${esc(projection.reason)}</p>`;
+  const { current, categories: odds, effective, covered, scheduled } = projection;
+  const opponent = current && esc(state.teams[current.opponentId]);
+  const currentHeading = '<h3>Current matchup win probability</h3>';
+  let currentView = `<p>${esc(current?.reason ?? "No current matchup has an assigned opponent.")}</p>`;
+  if (current && !current.reason) {
+    currentView = `<table class="trade-odds current-projection"><caption>vs. ${opponent} · ${dateText(current.start)}–${dateText(current.end)}</caption>
+      <thead><tr><th>Before</th><th>After replacement</th><th>Change</th></tr></thead>
+      <tbody><tr><td>${percent(current.before)}</td><td>${percent(current.after)}</td><td>${pp(current.after - current.before)}</td></tr></tbody></table>
+      <p>Includes earned stats as of ${dateText(projection.asOf)}. ${effective > current.end ? "The replacement takes effect after this matchup ends." : "The replacement takes effect " + dateText(effective) + "."}</p>`;
+  }
+  const scheduleHeading = '<h3>Category improvement across the schedule</h3>';
+  if (!covered) return currentHeading + currentView + scheduleHeading +
+    `<p>${scheduled ? "No scheduled matchups have complete projection inputs." : "No remaining matchups have assigned opponents."}</p>`;
+  const rows = categories.filter(([key]) => key in odds).map(([key, label]) => {
+    const c = odds[key];
+    return `<tr><th scope="row">${esc(label)}</th><td>${percent(c.before)}</td><td>${percent(c.after)}</td><td><strong>${percent(c.better)}</strong></td><td>${c.matches}</td></tr>`;
+  }).join("");
+  return currentHeading + currentView + scheduleHeading +
+    `<div class="scroll-table"><table class="trade-odds schedule-projection"><caption>Category odds over ${covered} of ${scheduled} scheduled matchups</caption>
+    <thead><tr><th>Category</th><th>Win before</th><th>Win after</th><th>Improve</th><th>Matchups</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p>Each matchup counts equally, including the current one when available. Improve is the chance a loss becomes a tie or win, or a tie becomes a win, in 1,000 paired trials per matchup. Unscored categories are excluded.</p>`;
 }
 let lastComparison;
 function comparisonImpact() {
@@ -373,7 +409,8 @@ function comparisonImpact() {
     detail = `<p>Roster projections need game history for ${missing.join(" and ")}.</p>`;
   } else {
     const rosters = fantasyRosters(state.teams, state.ownership, data.players);
-    const [move] = evaluateMoves([{ outgoingId, incomingId, partnerId }], rosters, byId, state.cats, report?.tradeContext, "preview");
+    const offer = { outgoingId, incomingId, partnerId };
+    const [move] = evaluateMoves([offer], rosters, byId, state.cats, report?.tradeContext, "preview");
     const home = comparisonFit(rows, "mine", outgoingId, incomingId, state.cats);
     const partnerKeys = report?.proposals?.leagueCategories;
     const useLeague = partnerId && partnerKeys?.length && String(partnerKeys) !== String(state.cats);
@@ -384,7 +421,15 @@ function comparisonImpact() {
       away?.category && `<dt>${esc(state.teams[partnerId])} gets</dt><dd>${categoryBenefit(away.category, incoming, outgoing)}.</dd>`,
     ].filter(Boolean).join("");
     const average = move.impact.averageGain;
-    detail = (average == null ? "" : `<p><strong>${pp(average)}</strong> average matchup win probability change</p>`) +
+    const leagueCats = report?.tradeContext?.categories;
+    let projectionRows = byId;
+    if (leagueCats?.length && String(leagueCats) !== String(state.cats)) {
+      const leagueRanks = rankWindowRows(rows, leagueCats);
+      projectionRows = new Map([...byId, ...leagueRanks.map(row => [row.player.id, row])]);
+    }
+    const projection = compareScheduledMove(offer, rosters, projectionRows, report,
+      usableSchedule(schedule, data.season) ? schedule : null, state.halfLife);
+    detail = scheduledComparisonView(projection) + (average == null ? "" : `<p><strong>${pp(average)}</strong> average win probability change against all opponents from a level start</p>`) +
       (benefits ? `<dl>${benefits}</dl>` : "") + moveDetail(move.impact, partnerId, home?.shifts);
   }
   const html = `<section class="move-detail"><h2>${heading}</h2>${direction}${availability}${detail}</section>`;
@@ -476,10 +521,14 @@ function proposalsFor(mode) {
 function moveView() {
   const trades = page === "trades";
   const moves = proposalsFor(page);
+  const review = history.state?.moveList;
+  const reviewedIndex = review?.mode === page ? moves.findIndex(m =>
+    m.outgoing.player.id === review.outgoing && m.incoming.player.id === review.incoming) : -1;
+  const visible = Math.max(1, Math.ceil((reviewedIndex + 1) / moveBatch)) * moveBatch;
   const list = moves.length
     ? `<div class="move-columns move-grid"><span>Replace</span><span>${trades ? "Get in trade" : "Add free agent"}</span><span class="gain-column">Your gain</span></div>
-    <div id="move-list">${moves.slice(0, moveBatch).map(moveRow).join("")}</div>
-    ${moves.length > moveBatch ? '<button class="outline more-moves" data-action="more-moves">Show more proposals</button>' : ""}`
+    <div id="move-list">${moves.slice(0, visible).map(moveRow).join("")}</div>
+    ${moves.length > visible ? '<button class="outline more-moves" data-action="more-moves">Show more proposals</button>' : ""}`
     : "";
   let empty = "";
   if (!moves.length) {
@@ -515,88 +564,78 @@ function moveView() {
   const tradeMethod = trades ? `<details class="explain"><summary>How suggestions are chosen</summary><p>Players must be within ${maxTradeGap} in availability-adjusted average nine-category z-score. Your roster must improve in your selected categories. The partner’s fit uses league scoring categories when available. Gains in below-average categories count double until they reach average. Consider each offer separately. Simulated offers must raise your average win probability against the league. The largest increase comes first. Where probabilities are unavailable, offers are ordered by category fit. Positions are shown for checking lineup fit.</p></details>` : "";
   return `<div class="move-tools">${selector}${trades ? "" : method}</div>${list || `<div class="empty">${empty}</div>`}${tradeMethod}`;
 }
-function listTools() {
-  return '<div class="list-tools">' + searchField("Search players…") + '</div>';
+const rosterFilters = { all: "All players", mine: "Your roster", free: "Free agents", opponents: "Opponents" };
+
+function rankedPlayerRow(row) {
+  const { player, rank, gp, score, availability } = row;
+  const ownerLabel = esc(titles[ownership(player.id)]);
+  const available = Math.round(100 * availability) + "%";
+  const injury = ruledOut(player.injuryStatus) ? " · " + esc(player.injuryStatus.replaceAll("_", " ").toLowerCase()) : "";
+  return `<tr>
+    <td class="rank-number">#${rank}</td>
+    <th scope="row" class="rank-player"><button data-compare="${esc(player.id)}">
+      <span class="rank-name"><span class="sr-only">Compare </span>${esc(player.name)} <span class="disclosure" aria-hidden="true"></span></span>
+      <small>${esc(player.team)} · ${esc(player.pos)}${injury}<span class="compact-stat"> · ${ownerLabel}</span></small>
+      <small class="compact-stat">${gp} games · Est. availability ${available}</small></button></th>
+    <td class="wide-stat numeric">${gp}</td><td class="rank-rating numeric">${score.toFixed(2)}</td>
+    <td class="wide-stat numeric">${available}</td><td class="wide-stat">${ownerLabel}</td></tr>`;
 }
-function listBody() {
-  let list = rows;
+
+function renderRankedList() {
   const needle = normalize(query.trim());
-  if (needle)
-    list = list.filter((r) =>
-      normalize(r.player.name + " " + r.player.team).includes(needle),
-    );
+  const list = rows.filter(({ player }) => {
+    const owner = ownership(player.id);
+    const matchesOwner = rosterFilter === "all" || rosterFilter === owner ||
+      (rosterFilter === "opponents" && owner !== "mine" && owner !== "free");
+    return matchesOwner && normalize(player.name + " " + player.team).includes(needle);
+  });
   const size = 25,
     pages = Math.max(1, Math.ceil(list.length / size));
   listPage = Math.min(listPage, pages - 1);
-  const allHeaders = ["Rank", "Player", "Season GP", "Projected rating", "Est. availability", "Ownership", ""];
-  const body = list
-    .slice(listPage * size, (listPage + 1) * size)
-    .map((r) => {
-      const p = r.player,
-        id = esc(p.id),
-        status = ownership(p.id);
-      return (
-        "<tr><td>#" +
-        r.rank +
-        "</td><td>" +
-        playerName(p, ruledOut(p.injuryStatus) ? p.injuryStatus.replaceAll("_", " ").toLowerCase() : undefined) +
-        "</td><td>" +
-        r.gp +
-        "</td>" +
-        "<td>" +
-        r.score.toFixed(2) +
-        "</td><td>" + Math.round(100 * r.availability) + "%" +
-        "</td><td>" +
-        esc(titles[status]) +
-        "</td>" +
-        '<td><button class="row-action" data-compare="' +
-        id +
-        '">Compare</button></td></tr>'
-      );
-    })
-    .join("");
-  const empty = needle ? "No ranked players match your search." :
-    `Players need ${minimumGames} season appearances to receive a projected rank.`;
-  return (
-    '<div class="scroll-table"><table class="list-table"><thead><tr>' +
-    allHeaders.map((s) => "<th>" + s + "</th>").join("") +
-    "</tr></thead><tbody>" +
-    body +
-    "</tbody></table></div>" +
-    (!body ? '<p class="empty">' + empty + "</p>" : "") +
-    '<div class="pager"><span>' +
-    list.length +
-    (list.length === 1 ? " player" : " players") +
-    '</span><div><button data-step="-1" ' +
-    (!listPage ? "disabled" : "") +
-    ">Previous</button><span>" +
-    (listPage + 1) +
-    " / " +
-    pages +
-    '</span><button data-step="1" ' +
-    (listPage === pages - 1 ? "disabled" : "") +
-    ">Next</button></div></div>"
-  );
+  const start = listPage * size, end = Math.min(start + size, list.length);
+  const count = list.length === 1 ? "1 player" : `${list.length} players`;
+  document.getElementById("rank-count").textContent = list.length > 1 ? `${start + 1}–${end} of ${count}` : count;
+  const body = document.getElementById("list-body");
+  if (!list.length) {
+    const filtered = needle || rosterFilter !== "all";
+    const reason = filtered ? "No players match these filters." :
+      `Players need ${minimumGames} season appearances to receive a projected rank.`;
+    body.innerHTML = `<div class="empty"><h2>No ranked players</h2><p>${reason}</p>
+      ${filtered ? '<button class="outline" data-action="clear-list">Clear filters</button>' : ""}</div>`;
+    return;
+  }
+  body.innerHTML = `<table class="list-table" aria-label="Player rankings"><thead><tr>
+    <th scope="col">Rank</th><th scope="col">Player</th><th scope="col" class="wide-stat numeric">Season GP</th>
+    <th scope="col" class="numeric" aria-label="Projected rating"><span class="wide-stat">Projected rating</span><span class="compact-stat">Rating</span></th><th scope="col" class="wide-stat numeric">Est. availability</th>
+    <th scope="col" class="wide-stat">Ownership</th></tr></thead>
+    <tbody>${list.slice(start, end).map(rankedPlayerRow).join("")}</tbody></table>
+    ${pages > 1 ? `<div class="pager"><button data-step="-1" ${listPage ? "" : "disabled"}>Previous</button>
+      <span>Page ${listPage + 1} of ${pages}</span><button data-step="1" ${end === list.length ? "disabled" : ""}>Next</button></div>` : ""}`;
 }
 function listing() {
-  return (
-    '<section class="list-panel">' +
-    listTools() +
-    '<div id="list-body">' +
-    listBody() +
-    "</div></section>"
-  );
+  return `<section class="list-panel"><div class="list-tools">
+    ${searchField("Name or team")}
+    <label class="roster-filter"><span class="sr-only">Ownership</span><select id="roster-filter">${Object.entries(rosterFilters).map(([value, label]) =>
+      `<option value="${value}" ${value === rosterFilter ? "selected" : ""}>${label}</option>`).join("")}</select>${icon("down", 13)}</label>
+    <span id="rank-count" role="status"></span></div><div id="list-body"></div></section>`;
 }
 function pageContent() {
   if (moveModes.includes(page)) return moveView();
-  if (page === "compare") return matchup() + comparisonImpact();
+  if (page === "compare") {
+    const origin = history.state?.rankedList ? "Player Rankings" : pageNames[history.state?.moveList?.mode];
+    const back = origin ? `<button class="return-link" data-action="return-to-list">${icon("back", 15)} Back to ${origin}</button>` : "";
+    return back + matchup() + comparisonImpact();
+  }
   if (page !== "teams" && page !== "projector") return listing();
-  if (page === "projector" && data.scheduledLeague && !exploreMatchup) return scheduledMatchup(data.scheduledLeague.report, state.halfLife) + '<button class="link-button" data-action="toggle-matchup">Explore another projection</button>';
+  const matchupModes = page === "projector" && data.scheduledLeague
+    ? `<div class="matchup-modes" role="group" aria-label="Matchup view">
+      <button data-matchup-view="league" aria-pressed="${!exploreMatchup}">League forecast</button>
+      <button data-matchup-view="custom" aria-pressed="${exploreMatchup}">Custom matchup</button></div>` : "";
+  if (matchupModes && !exploreMatchup) return matchupModes + scheduledMatchup(data.scheduledLeague.report, state.halfLife);
   const rosters = fantasyRosters(state.teams, state.ownership, data.players);
   return page === "teams"
     ? standingsView(state, rosters, byId) + powerRankingTestView(data.scheduledLeague?.report.powerRankingTest)
-    : (data.scheduledLeague ? '<button class="link-button" data-action="toggle-matchup">Current ESPN matchup</button>' : "") +
-        projectorView(state, rosters, byId, schedule, data.season);
+    : matchupModes + projectorView(state, rosters, byId, schedule, data.season);
 }
 let rosterTimer;
 function updateRosterStatus() {
@@ -620,26 +659,36 @@ function updateRosterStatus() {
 }
 function renderAnalysis() {
   rankings();
-  document.getElementById("main").innerHTML = '<p id="roster-status" role="status"></p>' + pageContent() +
+  document.getElementById("main").innerHTML = pageContent() +
     `<footer>${data.scheduledLeague ? '<span id="roster-sync"></span>' : ""}${esc(data.season)} · <button data-action="data">Game logs through ${dateText(data.asOf, true)}</button></footer>`;
   updateRosterStatus();
+  if (page === "rankings") renderRankedList();
 }
 function render() {
   if (moveModes.includes(page)) lastMoveMode = page;
   const title = moveModes.includes(page) ? "Moves" : pageNames[page];
   document.title = title + " · Courtview";
   app.innerHTML =
-    navigation() +
+    navigation(title) +
     `<main id="main" aria-label="${title}" class="${moveModes.includes(page) ? "moves-screen" : ""}" tabindex="-1"></main>`;
   renderAnalysis();
 }
-function goPage(next) {
-  const switchingModes = moveModes.includes(page) && moveModes.includes(next);
+function goPage(next, pair) {
+  const switchingModes = next !== page && moveModes.includes(page) && moveModes.includes(next);
+  let destination = null;
+  if (page === "rankings") {
+    const current = { rankedList: { query, rosterFilter, listPage, player: pair?.compare } };
+    history.replaceState(current, "");
+    if (pair) destination = current;
+  } else if (moveModes.includes(page) && pair) {
+    destination = { moveList: { mode: page, outgoing: pair.outgoing, incoming: pair.compare } };
+    history.replaceState(destination, "");
+  } else if (page === "compare" && (next === "rankings" || next === history.state?.moveList?.mode)) {
+    destination = history.state;
+  }
   page = Object.hasOwn(pageNames, next) ? next : "agents";
-  query = "";
-  listPage = 0;
-  if (location.hash !== "#" + page) history.pushState(null, "", "#" + page);
-  render();
+  if (location.hash !== "#" + page) history.pushState(destination, "", "#" + page);
+  if (renderDestination()) return;
   if (switchingModes) {
     app
       .querySelector('input[name="move-mode"]:checked')
@@ -648,6 +697,17 @@ function goPage(next) {
   }
   window.scrollTo(0, 0);
   document.querySelector("#main").focus({ preventScroll: true });
+}
+function renderDestination() {
+  const list = page === "rankings" ? history.state?.rankedList : null;
+  if (list) ({ query, rosterFilter, listPage } = list);
+  render();
+  const move = history.state?.moveList;
+  let button;
+  if (list?.player) button = app.querySelector(`.list-table [data-compare="${CSS.escape(list.player)}"]`);
+  if (move?.mode === page) button = app.querySelector(`.move [data-outgoing="${CSS.escape(move.outgoing)}"][data-compare="${CSS.escape(move.incoming)}"]`);
+  button?.focus();
+  return Boolean(button);
 }
 function showDialog(title, body) {
   dialog.innerHTML =
@@ -853,14 +913,14 @@ async function importFile(input) {
 }
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  const menu = app.querySelector(".masthead details[open]");
+  const menu = app.querySelector("#rank-filter[open]");
   if (menu) {
     menu.open = false;
     menu.querySelector("summary").focus();
   }
 });
 document.addEventListener("click", async (e) => {
-  for (const menu of app.querySelectorAll(".masthead details[open]")) {
+  for (const menu of app.querySelectorAll("#rank-filter[open]")) {
     if (!menu.contains(e.target)) menu.open = false;
   }
   if (e.target === dialog) {
@@ -878,6 +938,12 @@ document.addEventListener("click", async (e) => {
   if (!el) return;
   const d = el.dataset;
   if (d.page) return goPage(d.page);
+  if (d.matchupView) {
+    exploreMatchup = d.matchupView === "custom";
+    render();
+    app.querySelector('.matchup-modes [aria-pressed="true"]').focus({ preventScroll: true });
+    return;
+  }
   if (d.pick) return openPick(d.pick);
   if (d.choice) {
     state[dialog.dataset.side] = d.choice;
@@ -888,7 +954,8 @@ document.addEventListener("click", async (e) => {
   }
   if (d.step) {
     listPage += Number(d.step);
-    document.querySelector("#list-body").innerHTML = listBody();
+    renderRankedList();
+    app.querySelector(".list-table [data-compare]")?.focus();
     return;
   }
   if (d.compare) {
@@ -896,10 +963,22 @@ document.addEventListener("click", async (e) => {
     state.a = comparisonA === d.compare ? state.b : comparisonA;
     state.b = d.compare;
     persist();
-    goPage("compare");
+    goPage("compare", d);
     return;
   }
   switch (d.action) {
+    case "return-to-list":
+      history.back();
+      break;
+    case "clear-list":
+      query = "";
+      rosterFilter = "all";
+      listPage = 0;
+      app.querySelector("#list-search").value = "";
+      app.querySelector("#roster-filter").value = rosterFilter;
+      renderRankedList();
+      app.querySelector("#list-search").focus();
+      break;
     case "free-agent-method": {
       const eligibility = data.scheduledLeague
         ? " The latest ESPN sync checks the transaction period, waiver status, drop restrictions, acquisition limits and roster fit."
@@ -910,10 +989,6 @@ document.addEventListener("click", async (e) => {
         <h3>Rank the upgrades</h3><p>Each replacement must improve your roster’s fit in the selected categories. Gains and losses below average count double. Courtview then simulates the same scheduled matchups as Trades. A measured move must raise your average win probability against the league. The largest increase comes first, with roster fit breaking ties and ranking moves when odds are unavailable. Each drop shows up to ${freeAgentsPerDrop} alternatives.${eligibility}</p>`);
       break;
     }
-    case "toggle-matchup":
-      exploreMatchup = !exploreMatchup;
-      render();
-      break;
     case "more-moves": {
       const list = document.querySelector("#move-list");
       const start = list.children.length;
@@ -939,7 +1014,6 @@ document.addEventListener("click", async (e) => {
       dialog.close();
       break;
     case "data":
-      render();
       openData();
       break;
     case "export-data":
@@ -959,6 +1033,12 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
+  if (el.id === "roster-filter") {
+    rosterFilter = el.value;
+    listPage = 0;
+    renderRankedList();
+    return;
+  }
   if (el.id === "half-life") {
     const days = Number(el.value);
     if (!halfLifeOptions.includes(days)) return;
@@ -989,6 +1069,7 @@ document.addEventListener("change", (e) => {
     state.teamSort = el.value;
     persist();
     render();
+    app.querySelector("#team-sort").focus({ preventScroll: true });
     return;
   }
   if (el.id === "match-a" || el.id === "match-b") {
@@ -1033,7 +1114,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "list-search") {
     query = e.target.value;
     listPage = 0;
-    document.querySelector("#list-body").innerHTML = listBody();
+    renderRankedList();
   }
   if (e.target.id === "pick-search") pickResults(e.target.value);
 });
@@ -1041,9 +1122,7 @@ window.addEventListener("popstate", () => {
   page = Object.hasOwn(pageNames, location.hash.slice(1))
     ? location.hash.slice(1)
     : "agents";
-  query = "";
-  listPage = 0;
-  render();
+  renderDestination();
 });
 async function init() {
   let saved = {},
