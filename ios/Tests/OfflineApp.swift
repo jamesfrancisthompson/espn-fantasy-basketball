@@ -64,7 +64,7 @@ struct OfflineApp {
                     move.querySelector('.incoming strong').click();
                     const detail = document.querySelector('.move-detail');
                     if (!detail || !detail.innerText.includes('You get') ||
-                        !detail.querySelector('.trade-odds caption').textContent.includes('category') ||
+                        !detail.querySelector('.category-strength caption').textContent.includes('category') ||
                         detail.querySelectorAll('.trade-odds tbody tr').length < 1 ||
                         !document.querySelector('.comparison-table + .move-detail')) return false;
                     return players.every((name, i) =>
@@ -235,10 +235,26 @@ struct OfflineApp {
                     if (expected.length) {
                         document.querySelector('.move button').click();
                         const detail = document.querySelector('.comparison-table + .move-detail');
-                        const categories = detail?.querySelectorAll('.trade-odds:first-of-type tbody tr');
+                        const categories = detail?.querySelectorAll('.category-strength tbody tr');
                         if (categories?.length !== 9 || !detail.innerText.includes('Your power rank') ||
                             !detail.innerText.includes(mode === 'agents' ? 'Add/drop impact' : 'Trade impact'))
                             throw Error('Scheduled proposal detail');
+                        if (expectedLeague.comparisonSchedule && (!detail.innerText.includes('Current matchup win probability') ||
+                            !detail.innerText.includes('Category improvement across the schedule')))
+                            throw Error('Missing replacement projections');
+                        const current = detail.querySelector('.current-projection tbody tr');
+                        if (current) {
+                            const f = expectedLeague.forecast;
+                            const win = f.prediction.outcomes[f.home === expectedLeague.teamId ? 'a' : 'b'];
+                            if (current.cells[0].textContent !== (100 * (win / f.prediction.trials)).toFixed(1) + '%')
+                                throw Error('Comparison must start from the Matchup forecast');
+                            if (expectedLeague.comparisonSchedule.effective > f.dates.end &&
+                                current.cells[0].textContent !== current.cells[1].textContent)
+                                throw Error('Move changed a locked matchup');
+                        }
+                        const categoryRows = detail.querySelectorAll('.schedule-projection tbody tr');
+                        if (categoryRows.length && categoryRows.length !== expectedLeague.tradeContext.categories.length)
+                            throw Error('Missing schedule categories');
                         if (document.documentElement.scrollWidth > innerWidth) throw Error('Proposal exceeds viewport');
                         document.querySelector('nav > button').click();
                     }
@@ -274,7 +290,7 @@ struct OfflineApp {
                     const detail = document.querySelector('.move-detail');
                     const names = [...detail.querySelectorAll('p:first-of-type strong')].slice(0, 2).map(el => el.textContent);
                     if (names[0] !== drop.name || names[1] !== incoming.name || !detail.innerText.includes('Add/drop impact') ||
-                        detail.querySelectorAll('table:first-of-type tbody tr').length !== 9)
+                        detail.querySelectorAll('.category-strength tbody tr').length !== 9)
                         throw Error('Manual unlisted pair, roster player on right');
                     const opponent = choices.find(p => ownership[p.id]?.startsWith('team-'));
                     if (opponent) {
