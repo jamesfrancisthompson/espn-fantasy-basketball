@@ -769,6 +769,10 @@ footer,
 footer {
   margin-top: 24px;
 }
+#roster-status.stale {
+  color: #784410;
+  font-weight: bold;
+}
 .empty {
   margin: 16px 0;
   padding: 18px 0;

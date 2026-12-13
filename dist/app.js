@@ -3,7 +3,7 @@ import { powerRankingModel } from "./power-rankings.js";
 import { compareScheduledMove } from "./comparison-projections.js";
 import { evaluateMoves } from "./trade-simulation.js";
 import { halfLifeDays, halfLifeOptions } from "./recency.js";
-import { downloadPair, feedDirectory, validatePair } from "./feed.js";
+import { downloadPair, feedDirectory, rosterFreshness, validatePair } from "./feed.js";
 import { scheduledMatchup, powerRankingTestView } from "./scheduled-matchup.js";
 import { loadBrowserPair, readSnapshot } from "./resources.js";
 import {
@@ -241,7 +241,7 @@ function rankingFilters() {
 }
 function navigation(title) {
   return `<header class="masthead"><nav aria-label="Main navigation">${nav(lastMoveMode, "Moves", "moves")}${nav("compare", "Compare")}${nav("rankings", "Players")}${nav("projector", "Matchup")}${nav("teams", "Teams")}</nav></header>
-    <div class="mast-inner"><div class="tool-title"><p>${esc(data.scheduledLeague?.report.team ?? "Example league")}</p><h1>${title}</h1></div>
+    <div class="mast-inner"><div class="tool-title"><p>${data.scheduledLeague ? esc(data.scheduledLeague.report.team) + " · " : ""}<span id="roster-status" role="status"></span></p><h1>${title}</h1></div>
     ${rankingFilters()}<button class="data-entry" data-action="data" aria-haspopup="dialog">${icon("data", 16)} Data Manager</button></div>`;
 }
 function comparisonHeader(side) {
@@ -637,10 +637,31 @@ function pageContent() {
     ? standingsView(state, rosters, byId) + powerRankingTestView(data.scheduledLeague?.report.powerRankingTest)
     : matchupModes + projectorView(state, rosters, byId, schedule, data.season);
 }
+let rosterTimer;
+function updateRosterStatus() {
+  clearTimeout(rosterTimer);
+  const status = document.getElementById("roster-status");
+  if (!status) return;
+  const report = data.scheduledLeague?.report;
+  const now = Date.now();
+  const { label, syncedAt, nextChange } = rosterFreshness(report, now);
+  status.textContent = label;
+  status.classList.toggle("stale", label === "Stale roster");
+  const sync = document.getElementById("roster-sync");
+  if (sync) {
+    sync.textContent = report.team + " · ";
+    if (syncedAt !== undefined) sync.textContent += "Synced " + new Date(syncedAt).toLocaleString() + " · ";
+  }
+  if (nextChange !== undefined) {
+    // A clock far behind the feed can exceed the browser's maximum timer delay.
+    rosterTimer = setTimeout(updateRosterStatus, Math.min(nextChange - now, 2_147_483_647));
+  }
+}
 function renderAnalysis() {
   rankings();
   document.getElementById("main").innerHTML = pageContent() +
-    `<footer>${data.scheduledLeague ? esc(data.scheduledLeague.report.team) + " · Synced " + esc(new Date(data.scheduledLeague.report.at).toLocaleString()) + " · " : ""}${esc(data.season)} · <button data-action="data">Game logs through ${dateText(data.asOf, true)}</button></footer>`;
+    `<footer>${data.scheduledLeague ? '<span id="roster-sync"></span>' : ""}${esc(data.season)} · <button data-action="data">Game logs through ${dateText(data.asOf, true)}</button></footer>`;
+  updateRosterStatus();
   if (page === "rankings") renderRankedList();
 }
 function render() {
@@ -1147,6 +1168,11 @@ async function init() {
   }
   render();
   if (storageMessage) notify(storageMessage);
+  window.addEventListener("courtview-active", updateRosterStatus);
+  window.addEventListener("pageshow", updateRosterStatus);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) updateRosterStatus();
+  });
   if (offlineBundle) {
     const check = () => refreshFeed(feedURL);
     window.addEventListener("courtview-active", check);
