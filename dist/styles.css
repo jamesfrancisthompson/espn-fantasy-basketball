@@ -198,7 +198,8 @@ main > .list-panel:first-child > .list-tools,
 main > .team-panel:first-child > .panel-head {
   margin-top: 0;
 }
-.move-selector {
+.move-selector,
+.matchup-modes {
   display: inline-flex;
   align-items: stretch;
   padding: 3px;
@@ -216,7 +217,8 @@ main > .team-panel:first-child > .panel-head {
   height: 1px;
   opacity: 0;
 }
-.move-selector label > span {
+.move-selector label > span,
+.matchup-modes button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -228,7 +230,8 @@ main > .team-panel:first-child > .panel-head {
   white-space: nowrap;
   border-radius: 4px;
 }
-.move-selector input:checked + span {
+.move-selector input:checked + span,
+.matchup-modes button[aria-pressed="true"] {
   color: white;
   background: var(--court);
 }
@@ -243,6 +246,53 @@ main > .team-panel:first-child > .panel-head {
   outline: 3px solid #5788b2;
   outline-offset: 2px;
 }
+.matchup-modes { margin-bottom: 14px; }
+.matchup-modes button { min-height: 44px; }
+.forecast-summary {
+  padding: clamp(14px, 2.5vw, 24px);
+  margin-bottom: 18px;
+  border: 1px solid #cbd6cb;
+  border-radius: 7px;
+  background: #eff3ec;
+  overflow-wrap: anywhere;
+}
+.forecast-summary > p, .forecast-summary h2 span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.forecast-summary > p { font-size: 14px; margin-bottom: 6px; }
+.forecast-odds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 24px;
+  margin: 16px 0 10px;
+}
+.forecast-odds dt { font-size: 14px; }
+.forecast-odds dd {
+  margin: 0;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.forecast-odds .outcome-win dd { font-size: 34px; color: var(--green); }
+.outcome-win { --outcome: var(--green); }
+.outcome-loss { --outcome: #9b593f; }
+.outcome-tie { --outcome: #807d73; }
+.outcome-unscored { --outcome: #c4c3b9; }
+.forecast-odds dt::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--outcome);
+  margin-right: 5px;
+}
+.odds-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; }
+.odds-bar span { background: var(--outcome); }
+.league-forecast details > summary, .scorelines > summary { padding-block: 9px; }
 .sample-note,
 .league-notice {
   margin: 12px 0 18px;
@@ -738,6 +788,14 @@ footer {
   min-width: 0;
   width: 100%;
 }
+.power-panel select,
+.projection-controls select {
+  appearance: none;
+  min-height: 44px;
+  padding: 7px 30px 7px 10px;
+  font-size: 16px;
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%2326312a' stroke-linecap='round' stroke-width='1.5'/%3E%3C/svg%3E") right 8px center / 14px no-repeat;
+}
 .projection-controls label {
   display: grid;
   align-content: start;
@@ -777,15 +835,6 @@ footer {
 .panel-head p {
   color: var(--muted);
   font-size: 14px;
-}
-.standings-table th[scope="row"] {
-  min-width: 8.5rem;
-}
-.standings-table td:first-child {
-  font-weight: 700;
-}
-.standings-table .mine-row {
-  background: #f0f4ed;
 }
 .projection-players {
   margin: 20px 0;
@@ -1153,29 +1202,36 @@ main:has(.comparison-table) footer,
 .power-panel .panel-head {
   gap: 4px 10px;
 }
-.power-panel .panel-head :is(p, label, select) {
+.power-panel .panel-head :is(p, label) {
   font-size: 13px;
-}
-.power-panel select {
-  padding: 2px 4px;
-  min-height: 32px;
 }
 .standings-table :is(th, td) {
-  padding: 3px 6px;
-  line-height: 1.15;
-  font-size: 13px;
+  padding: 6px 10px;
+  line-height: 1.25;
+  font-size: 14px;
+  text-align: right;
 }
-.standings-table th[scope="row"] {
-  min-width: 8rem;
-  max-width: 16rem;
+.standings-table th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  min-width: 8.5rem;
+  max-width: 12rem;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  box-shadow: 1px 0 var(--line);
 }
+.standings-table thead th:first-child { background: #eeece5; }
+.standings-table td:nth-child(2) { background: #f0f3ed; }
+.standings-table th[aria-sort] { color: white; background: var(--court); }
+.standings-table .mine-row > * { background: #e4ece1; }
+.standings-table .mine-row th { border-left: 3px solid var(--green); }
 .standings-table td,
 .standings-table thead th {
   white-space: nowrap;
 }
 .standings-table td small {
-  font-size: 11px;
-  line-height: 1.1;
+  font-size: 13px;
 }
 @media (max-height: 525px) and (max-width: 600px) {
   .comparison-table tbody :is(th, td) {

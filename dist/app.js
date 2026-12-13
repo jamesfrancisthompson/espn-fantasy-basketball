@@ -627,12 +627,15 @@ function pageContent() {
     return back + matchup() + comparisonImpact();
   }
   if (page !== "teams" && page !== "projector") return listing();
-  if (page === "projector" && data.scheduledLeague && !exploreMatchup) return scheduledMatchup(data.scheduledLeague.report, state.halfLife) + '<button class="link-button" data-action="toggle-matchup">Explore another projection</button>';
+  const matchupModes = page === "projector" && data.scheduledLeague
+    ? `<div class="matchup-modes" role="group" aria-label="Matchup view">
+      <button data-matchup-view="league" aria-pressed="${!exploreMatchup}">League forecast</button>
+      <button data-matchup-view="custom" aria-pressed="${exploreMatchup}">Custom matchup</button></div>` : "";
+  if (matchupModes && !exploreMatchup) return matchupModes + scheduledMatchup(data.scheduledLeague.report, state.halfLife);
   const rosters = fantasyRosters(state.teams, state.ownership, data.players);
   return page === "teams"
     ? standingsView(state, rosters, byId) + powerRankingTestView(data.scheduledLeague?.report.powerRankingTest)
-    : (data.scheduledLeague ? '<button class="link-button" data-action="toggle-matchup">Current ESPN matchup</button>' : "") +
-        projectorView(state, rosters, byId, schedule, data.season);
+    : matchupModes + projectorView(state, rosters, byId, schedule, data.season);
 }
 function renderAnalysis() {
   rankings();
@@ -914,6 +917,12 @@ document.addEventListener("click", async (e) => {
   if (!el) return;
   const d = el.dataset;
   if (d.page) return goPage(d.page);
+  if (d.matchupView) {
+    exploreMatchup = d.matchupView === "custom";
+    render();
+    app.querySelector('.matchup-modes [aria-pressed="true"]').focus({ preventScroll: true });
+    return;
+  }
   if (d.pick) return openPick(d.pick);
   if (d.choice) {
     state[dialog.dataset.side] = d.choice;
@@ -959,10 +968,6 @@ document.addEventListener("click", async (e) => {
         <h3>Rank the upgrades</h3><p>Each replacement must improve your roster’s fit in the selected categories. Gains and losses below average count double. Courtview then simulates the same scheduled matchups as Trades. A measured move must raise your average win probability against the league. The largest increase comes first, with roster fit breaking ties and ranking moves when odds are unavailable. Each drop shows up to ${freeAgentsPerDrop} alternatives.${eligibility}</p>`);
       break;
     }
-    case "toggle-matchup":
-      exploreMatchup = !exploreMatchup;
-      render();
-      break;
     case "more-moves": {
       const list = document.querySelector("#move-list");
       const start = list.children.length;
@@ -1043,6 +1048,7 @@ document.addEventListener("change", (e) => {
     state.teamSort = el.value;
     persist();
     render();
+    app.querySelector("#team-sort").focus({ preventScroll: true });
     return;
   }
   if (el.id === "match-a" || el.id === "match-b") {

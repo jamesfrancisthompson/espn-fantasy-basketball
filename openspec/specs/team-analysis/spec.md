@@ -37,6 +37,8 @@ Power Rankings SHALL simulate 1,000 schedule-neutral weeks between every pair of
 #### Scenario: Open Power Rankings
 - WHEN the manager opens Power Rankings
 - THEN the table shows each team’s overall rank, simulated matchup score and ranks and scores for the selected categories.
+- WHEN the manager sorts by a category on a phone
+- THEN its rank and score appear directly beside each team without horizontal scrolling. Team names remain visible while the manager scrolls to other categories.
 
 #### Scenario: Change the scoring categories
 - WHEN a category or half-life changes
@@ -48,6 +50,8 @@ Managers SHALL select two distinct fantasy teams and a Monday–Sunday week. Rec
 #### Scenario: Open Matchup from the ribbon
 - WHEN the current week is selected
 - THEN the projector uses the current Monday–Sunday scoring week in US Eastern time. The user can choose another week. Personal league opponents are selected and remembered per week.
+- WHEN a league snapshot supplies a current forecast
+- THEN the manager sees win, loss and tie probabilities from their team's perspective before the category breakdown. Unscored outcomes remain distinct. The league forecast and custom matchup are selectable above the results, including when a forecast is unavailable.
 
 #### Scenario: Forecast an in-progress week
 - WHEN the analysis date falls inside the chosen week

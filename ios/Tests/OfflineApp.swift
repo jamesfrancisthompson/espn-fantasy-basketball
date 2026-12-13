@@ -172,6 +172,22 @@ struct OfflineApp {
         try await waitFor("!document.querySelector('[data-page=roster],[data-owner]')", in: web)
         web.setFrameSize(NSSize(width: 320, height: 800))
         _ = try await web.evaluateJavaScript("""
+            document.querySelector('nav [data-page=teams]').click();
+            const sort = document.querySelector('#team-sort');
+            const category = sort.options[sort.options.length-1];
+            sort.value = category.value;
+            sort.dispatchEvent(new Event('change', {bubbles:true}));
+            const standings = document.querySelector('.standings-table');
+            const region = standings.parentElement;
+            if (document.getElementById('team-sort').getBoundingClientRect().height < 44 ||
+                standings.rows[0].cells[1].title !== category.textContent ||
+                standings.rows[1].cells[1].getBoundingClientRect().right > innerWidth ||
+                document.activeElement.id !== 'team-sort') throw Error('Sorted category outside phone view');
+            region.scrollLeft = region.scrollWidth;
+            if (Math.abs(standings.rows[1].cells[0].getBoundingClientRect().left - region.getBoundingClientRect().left) > 1)
+                throw Error('Team label lost when scrolling across categories');
+            """)
+        _ = try await web.evaluateJavaScript("""
             document.querySelector('nav [data-page=rankings]').click();
             const rankedRows = () => [...document.querySelectorAll('.list-table tbody tr')];
             const setFilter = (id, value, event) => {
@@ -321,8 +337,16 @@ struct OfflineApp {
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
-                document.querySelector('[data-action=toggle-matchup]').click();
-                document.querySelector('[data-action=toggle-matchup]').click();
+                document.querySelector('[data-matchup-view=custom]').click();
+                if (!document.querySelector('[data-matchup-view=custom][aria-pressed=true]') ||
+                    document.querySelector('.forecast-summary')) throw Error('Switch to custom matchup');
+                document.querySelector('[data-matchup-view=league]').click();
+                if (expectedLeague.forecast) {
+                    const f = expectedLeague.forecast;
+                    const win = f.prediction.outcomes[f.home === expectedLeague.teamId ? 'a' : 'b'];
+                    if (document.querySelector('.forecast-odds .outcome-win dd').textContent !==
+                        (100 * (win / f.prediction.trials)).toFixed(1) + '%') throw Error('Headline forecast perspective');
+                }
                 document.querySelector('[data-page=teams]').click();
                 if (!document.querySelector('.standings-table .mine-row')) throw Error('Synced league standings');
                 """)
