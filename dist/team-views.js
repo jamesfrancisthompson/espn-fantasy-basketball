@@ -27,17 +27,8 @@ function leagueNotice(state) {
   const unassigned = Object.values(state.ownership).filter(
     (id) => id === "other",
   ).length;
-  const notices = [];
-  if (state.example) notices.push("Example league assignments.");
-  if (unassigned && state.example)
-    notices.push(
-      unassigned + " players are rostered by an unspecified opponent.",
-    );
-  return notices.length
-    ? '<div class="league-notice"><span>' +
-        notices.join(" ") +
-        '</span></div>'
-    : "";
+  return unassigned && state.example
+    ? `<p class="league-notice">${unassigned} players are rostered by an unspecified opponent.</p>` : "";
 }
 const standingsPercent = value => value == null ? "—" : (100 * value).toFixed(1) + "%";
 

@@ -48,19 +48,22 @@ struct OfflineApp {
         }
 
         let web = try await openApp()
-        try await waitFor("[...document.querySelectorAll('.masthead nav button')].map(b=>b.textContent).join('|') === 'Moves|Compare Players|Player Rankings|Matchup Projector|Power Rankings' && !document.querySelector('h1, .brand, .masthead nav details') && document.querySelector('[name=move-mode]:checked').value === 'agents'", in: web)
+        try await waitFor("[...document.querySelectorAll('.masthead nav button')].map(b=>b.getAttribute('aria-label')).join('|') === 'Moves|Compare Players|Player Rankings|Matchup Projector|Power Rankings' && document.querySelector('h1').textContent === 'Moves' && document.querySelector('[name=move-mode]:checked').value === 'agents'", in: web)
         for page in ["agents", "trades"] {
             _ = try await web.evaluateJavaScript("document.querySelector('[name=move-mode][value=\(page)]').click()")
             let result = try await web.evaluateJavaScript("""
                 (() => {
-                    const move = document.querySelector('.move');
-                    if (document.querySelector('h1, .brand') ||
+                    document.querySelector('[data-action=more-moves]')?.click();
+                    const move = document.querySelector('#move-list .move:last-child');
+                    if (document.querySelector('h1').textContent !== 'Moves' ||
                         document.querySelector('[name=move-mode]:checked').value !== '\(page)' ||
                         document.querySelector('.portrait') ||
                         document.documentElement.scrollWidth > innerWidth) return false;
                     if (!move) return !!document.querySelector('.empty');
                     const players = [...move.querySelectorAll('.move-player strong')].map(el => el.textContent);
                     if (move.querySelector('summary') || !move.querySelector('button.move-grid')) return false;
+                    const pair = move.querySelector('button');
+                    window.reviewedMove = { outgoing:pair.dataset.outgoing, incoming:pair.dataset.compare };
                     move.querySelector('.incoming strong').click();
                     const detail = document.querySelector('.move-detail');
                     if (!detail || !detail.innerText.includes('You get') ||
@@ -72,9 +75,12 @@ struct OfflineApp {
                 })()
                 """)
             guard result as? Bool == true else { throw CheckFailed(message: "Paired recommendation: \(page)") }
-            _ = try await web.evaluateJavaScript("document.querySelector('nav > button').click()")
+            _ = try await web.evaluateJavaScript("document.querySelector('[data-action=return-to-list]')?.click()")
             try await waitFor("document.querySelector('[name=move-mode]:checked').value === '\(page)'", in: web)
+            try await waitFor("!document.querySelector('.move') || (document.activeElement.dataset.outgoing === reviewedMove.outgoing && document.activeElement.dataset.compare === reviewedMove.incoming)", in: web)
         }
+        _ = try await web.evaluateJavaScript("window.scrollTo(0, document.body.scrollHeight)")
+        try await waitFor("document.querySelector('nav').getBoundingClientRect().bottom === innerHeight && document.querySelector('footer').getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top", in: web)
         _ = try await web.evaluateJavaScript("""
             const chooseLife = value => {
                 const select = document.querySelector('#half-life');
@@ -113,10 +119,10 @@ struct OfflineApp {
                 (() => {
                     document.querySelector('.masthead [data-page=\(page)]').click();
                     const current = document.querySelector('.masthead [aria-current="page"]');
-                    return current.innerText === '\(title)' &&
-                        document.querySelector('main').getAttribute('aria-label') === current.innerText &&
-                        document.title === current.innerText + ' · Courtview' &&
-                        !document.querySelector('main h1, main nav') &&
+                    const title = current.getAttribute('aria-label');
+                    return title === '\(title)' && document.querySelector('h1').textContent === title &&
+                        document.querySelector('main').getAttribute('aria-label') === title &&
+                        document.title === title + ' · Courtview' &&
                         document.documentElement.scrollWidth <= innerWidth &&
                         ('\(page)' !== 'teams' || !!document.querySelector('.standings-table .mine-row'));
                 })()
