@@ -117,3 +117,22 @@ For both sides of each qualifying swap, Courtview SHALL recompute category power
 #### Scenario: Simulate an add/drop
 - WHEN a free agent replaces a roster player
 - THEN the same scheduled trials, lineup rules, league scoring and opponent baselines used for trades evaluate the new lineup. All opponents retain their original rosters. Missing schedule or free-agent eligibility data leaves matchup probabilities unavailable and the roster-fit ordering available.
+
+### Requirement: Compare a replacement on the manager’s actual schedule
+Compare Players SHALL show the manager’s chance of winning the current ESPN matchup before and after a replacement, with the change in percentage points. The before probability SHALL match the current Matchup forecast at the selected half-life. Both rosters retain their official scored totals and starts locked before the move can take effect. A trade changes both teams from the effective date.
+
+#### Scenario: Compare a move using the synced lineup
+- WHEN Compare Players uses a synced current matchup with supported league rules
+- THEN its unchanged roster replays the same modeled starts as Matchup at the selected half-life. After the effective date, a replacement competes for eligible starts using the same lineup priorities. Earned totals, earlier starts, already locked players on the current day and a locked weekly lineup are preserved.
+
+#### Scenario: Compare a move late in the week
+- WHEN the first actionable date is after the current matchup ends
+- THEN both current win probabilities are identical, and the replacement still applies to future matchups.
+
+#### Scenario: Compare category outcomes across scheduled matchups
+- WHEN the manager compares a pair in either order
+- THEN each league scoring category shows its before and after win chances and the chance of a strictly better result across the current and remaining scheduled matchups with known opponents. Sample each matchup equally, including repeated opponents on their own dates, with 1,000 paired trials and shared player-game draws. A loss becoming a tie or win and a tie becoming a win count as improvements. Unchanged results count zero. Omit unscored pairs for that category and identify missing coverage.
+
+#### Scenario: Missing forecast inputs
+- WHEN a league snapshot lacks the schedule, an official current score, eligible lineups or complete fixtures for a period
+- THEN identify unavailable projections and show the coverage for any remaining usable matchups. Older snapshots retain the existing roster comparison.

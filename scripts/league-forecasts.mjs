@@ -1,4 +1,4 @@
-import { lineupRanks, planLineup } from "../dist/lineup-forecast.js";
+import { lineupRanks, modeledStarts, planLineup } from "../dist/lineup-forecast.js";
 import {
   dateShift,
   keys,
@@ -104,20 +104,6 @@ export function tradeContext(league, schedule, today, pool) {
     Object.keys(settings.rosterSettings.lineupSlotStatLimits ?? {}).length
   )
     return unavailable("This league’s lineup limits are unsupported.");
-  const { start, dates } = transactionDates(league, schedule);
-  if (!start || start < today)
-    return unavailable("ESPN has not advanced to the next transaction date.");
-  if (
-    !dates ||
-    dates.end > schedule.end ||
-    schedule.incompleteWeeks?.some(
-      (w) => w <= dates.end && dateShift(w, 6) >= start,
-    )
-  )
-    return unavailable("The upcoming matchup schedule is incomplete.");
-  const games = schedule.games.filter(([d]) => d >= start && d <= dates.end);
-  if (!games.length)
-    return unavailable("No scheduled games remain in this period.");
   const players = {};
   for (const team of league.teams) {
     for (const entry of team.roster.entries) {
@@ -138,7 +124,73 @@ export function tradeContext(league, schedule, today, pool) {
         ? [] : info.eligibleSlots;
     }
   }
-  return { start, end: dates.end, games, players, freeAgentSlots, slots, categories };
+  const lineups = { players, freeAgentSlots, slots, categories };
+  const { start, dates } = transactionDates(league, schedule);
+  if (!start || start < today)
+    return { ...lineups, reason: "ESPN has not advanced to the next transaction date." };
+  if (
+    !dates ||
+    dates.end > schedule.end ||
+    schedule.incompleteWeeks?.some(
+      (w) => w <= dates.end && dateShift(w, 6) >= start,
+    )
+  )
+    return { ...lineups, reason: "The upcoming matchup schedule is incomplete." };
+  const games = schedule.games.filter(([d]) => d >= start && d <= dates.end);
+  if (!games.length)
+    return { ...lineups, reason: "No scheduled games remain in this period." };
+  return { ...lineups, start, end: dates.end, games };
+}
+
+function scoringLineup(side, roster, rows) {
+  const entries = side.rosterForCurrentScoringPeriod?.entries ?? roster;
+  if (!entries) return null;
+  const current = new Map(roster?.map(r => [r.playerId, r.playerPoolEntry]));
+  return entries.map(entry => {
+    const id = String(entry.playerId);
+    const pool = entry.playerPoolEntry;
+    const currentPool = current.get(entry.playerId);
+    const info = { ...currentPool?.player, ...pool?.player };
+    return {
+      id, name: info.fullName ?? rows?.get(id)?.player.name ?? id,
+      club: proClubs[info.proTeamId] ?? nbaClub(rows?.get(id)?.player.team),
+      slot: entry.lineupSlotId, eligible: info.eligibleSlots ?? [],
+      locked: pool?.lineupLocked ?? currentPool?.lineupLocked ?? true,
+      out: entry.lineupSlotId === 13 || ruledOut(info.injuryStatus),
+    };
+  });
+}
+
+// Keep only the manager’s assigned fixtures and the scoring-day inputs needed for a preview.
+export function comparisonSchedule(league, schedule, today, teamId, effective, forecast, startsByHalfLife) {
+  const currentPeriod = league.status.currentMatchupPeriod;
+  const matchups = [];
+  function currentSide(side, key) {
+    const roster = league.teams.find(team => team.id === side.teamId)?.roster?.entries;
+    const players = scoringLineup(side, roster);
+    if (!players) return null;
+    return {
+      actual: forecast.input[key].actual,
+      lineup: players.map(({ id, slot, eligible, out }) => ({ id, slot, eligible: out ? [] : eligible })),
+      startsByHalfLife: Object.fromEntries(Object.entries(startsByHalfLife).map(([life, starts]) => [life, starts[key]])),
+    };
+  }
+  for (const match of league.schedule) {
+    if (match.matchupPeriodId < currentPeriod || match.winner !== "UNDECIDED") continue;
+    const home = match.home?.teamId === teamId;
+    const mine = home ? match.home : match.away;
+    const other = home ? match.away : match.home;
+    if (mine?.teamId !== teamId || !(other?.teamId > 0)) continue;
+    const current = match.matchupPeriodId === currentPeriod;
+    const fixture = { ...periodDates(league, schedule, match.matchupPeriodId),
+      current, opponentId: "team-" + other.teamId };
+    if (current && forecast?.id === match.id) {
+      fixture.mine = currentSide(mine, home ? "a" : "b");
+      fixture.opponent = currentSide(other, home ? "b" : "a");
+    }
+    matchups.push(fixture);
+  }
+  return { today, effective, matchups };
 }
 
 export function clubsByDate(schedule, start, end) {
@@ -178,15 +230,17 @@ export function projectedStarts(entries, rows, ranks, clubs, slots, lockedDay) {
     });
   }
   candidates.sort((a, b) => a.rank - b.rank);
+  const starts = {};
   for (const [day, scheduled] of clubs) {
     const playing = candidates.filter((c) => scheduled.has(c.club));
     const lineup =
       day === lockedDay
         ? playing.filter((c) => c.slot < 12)
         : assignSlots(playing, slots);
+    starts[day] = lineup.map(p => p.player.id);
     for (const player of lineup) player.left++;
   }
-  return { candidates, excluded };
+  return { candidates, excluded, starts };
 }
 
 const proClubs = [
@@ -267,32 +321,19 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
     const firstDay = today === start;
     const actual = actualScore(side, cats, firstDay);
     const roster = teams.get(side.teamId)?.roster?.entries;
-    const entries = side.rosterForCurrentScoringPeriod?.entries ?? roster;
-    if (!actual || !entries) return null;
+    const players = scoringLineup(side, roster, rows);
+    if (!actual || !players) return null;
     const counter = side.cumulativeScore?.statBySlot?.[15];
     const used = counter?.statId === 42 ? counter.value : firstDay && !counter ? 0 : null;
     if (context.limit != null && (!Number.isSafeInteger(used) || used < 0)) return null;
-    const current = new Map(roster?.map(r => [r.playerId, r.playerPoolEntry]));
-    const players = entries.map(entry => {
-      const id = String(entry.playerId);
-      const pool = entry.playerPoolEntry;
-      const currentPool = current.get(entry.playerId);
-      const info = { ...currentPool?.player, ...pool?.player };
-      return {
-        id, name: info.fullName ?? rows.get(id)?.player.name ?? id,
-        club: proClubs[info.proTeamId] ?? nbaClub(rows.get(id)?.player.team),
-        slot: entry.lineupSlotId, eligible: info.eligibleSlots ?? [],
-        locked: pool?.lineupLocked ?? currentPool?.lineupLocked ?? true,
-        out: entry.lineupSlotId === 13 || ruledOut(info.injuryStatus),
-      };
-    });
     const team = { players, actual, used: used ?? 0 };
     context.teams[side.teamId] = team;
     const plan = planLineup(context, team, rows, ranks, halfLife);
+    const starts = modeledStarts(plan);
     // Keep archived replay inputs compact and compatible with earlier runs.
     plan.details = plan.details.filter(d => d.left && d.games.length)
       .map(({ player, left, games }) => ({ player: { id: player.id }, left, games, halfLife }));
-    return plan;
+    return { ...plan, starts };
   }
   for (const match of league.schedule) {
     if (
@@ -303,9 +344,8 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
       match.winner !== "UNDECIDED"
     )
       continue;
-    const a = project(match.home),
-      b = project(match.away);
-    if (!a || !b) {
+    const home = project(match.home), away = project(match.away);
+    if (!home || !away) {
       notices.push(
         "Missing official category totals, games-used counter or lineup for matchup " +
           match.id +
@@ -313,6 +353,8 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
       );
       continue;
     }
+    const { starts: homeStarts, ...a } = home;
+    const { starts: awayStarts, ...b } = away;
     const input = { a, b, categories: cats };
     forecasts.push({
       id: match.id,
@@ -320,6 +362,7 @@ export function buildForecasts(league, season, schedule, today, halfLife = halfL
       away: match.away.teamId,
       dates,
       input,
+      starts: { a: homeStarts, b: awayStarts },
       prediction: simulateMatchup(a, b, cats),
       baseline: baseline(input, dateShift(season.asOf, -14)),
     });

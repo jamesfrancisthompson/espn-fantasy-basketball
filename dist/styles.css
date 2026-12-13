@@ -991,3 +991,5 @@ main:has(.comparison-table) footer,
     padding-block: 2px;
   }
 }
+
+.current-projection th:first-child, .current-projection td:first-child { text-align: left; }

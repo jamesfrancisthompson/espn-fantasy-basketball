@@ -11,7 +11,7 @@ node scripts/refresh-data.mjs 2027
 node scripts/refresh-schedule.mjs 2027
 ```
 
-**Moves** opens with free-agent replacements. Tap a row in Free Agents or Trades to open **Compare Players**. Below the weighted per-game stats, see your power rank, each selected category’s rank and score before and after, and your scheduled matchup odds against each opponent. Trade comparisons also show the partner’s benefit and power rank.
+**Moves** opens with free-agent replacements. Tap a row in Free Agents or Trades to open **Compare Players**. Compare Players shows your current ESPN matchup win probability before and after the replacement. The forecast keeps earned stats and starts locked before the transaction date. Under **Category improvement across the schedule**, each assigned matchup from the current week onward counts equally. **Win before** and **Win after** show how often you win each league category. **Improve** counts paired trials where a loss becomes a tie or win, or a tie becomes a win. The matchup count shows coverage for each category. The power ranks and level-start comparison against every opponent follow these projections. Trade comparisons also show the partner’s benefit and power rank.
 
 Both modes screen for positive roster fit, giving extra weight to changes in below-average categories. Courtview simulates each qualifying move over the upcoming transaction period. It ranks measured moves by the increase in your average matchup win probability. Roster fit breaks ties and orders moves when odds are unavailable.
 

@@ -36,6 +36,7 @@ test("crowded and locked lineups, manual sits and the ESPN games cap share the s
   assert.equal(context.limit, 7);
   assert.deepEqual(input.a.details.map(d => d.player.id), ["1", "3"]);
   assert.deepEqual(input.b.details, []);
+  assert.deepEqual(forecasts[0].starts, { a: { [today]: ["1", "3"] }, b: {} });
   assert.equal(prediction.expected.b.stats.pts, match.away.cumulativeScore.scoreByStat[0].score);
   const rows = new Map(weightedPlayerRows(players, season.asOf).map(r => [r.player.id, r]));
   const ranks = new Map([["5", 1], ["2", 2], ["3", 3], ["1", 4]]);

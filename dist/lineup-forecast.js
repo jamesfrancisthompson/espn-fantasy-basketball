@@ -26,23 +26,32 @@ export function upcomingLineup(context, games, start, end) {
 }
 
 // Every side starts with the official score and its own games-used counter.
-export function planLineup(context, team, rows, ranks, halfLife, sits = []) {
-  const details = team.players.map(player => ({
+export function planLineup(context, team, rows, ranks, halfLife, sits = [], move) {
+  const detail = player => ({
     player,
     games: rows.get(player.id)?.games ?? [],
     halfLife,
     excluded: sits.includes(player.id),
     dates: [],
     left: 0,
-  }));
-  const ordered = [...details].sort((a, b) =>
+  });
+  const details = team.players.map(detail);
+  const order = entries => [...entries].sort((a, b) =>
     (ranks.get(a.player.id) ?? Infinity) - (ranks.get(b.player.id) ?? Infinity));
+  const original = order(details);
+  let changed;
+  if (move && !context.weekly) {
+    const incoming = detail(move.incoming);
+    changed = order(details.map(entry => entry.player.id === move.outgoingId ? incoming : entry));
+    details.push(incoming);
+  }
   let used = team.used;
   for (const [day, clubs] of context.days) {
     if (context.limit != null && used >= context.limit) break;
     const slots = { ...context.slots };
     const fixed = [], open = [];
-    for (const entry of ordered) {
+    const applyMove = changed && day >= move.effective && !(day === context.today && move.lockedToday);
+    for (const entry of applyMove ? changed : original) {
       const player = entry.player;
       const locked = context.weekly || (day === context.today && player.locked);
       const activeSlot = player.slot >= 0 && player.slot < 12;
@@ -67,4 +76,14 @@ export function planLineup(context, team, rows, ranks, halfLife, sits = []) {
     details,
     excluded: details.filter(d => d.left && !d.games.length).map(d => d.player.name),
   };
+}
+
+// Only starts with a fitted player distribution contribute to the published odds.
+export function modeledStarts(plan) {
+  const starts = {};
+  for (const entry of plan.details) {
+    if (!entry.games.length) continue;
+    for (const day of entry.dates) (starts[day] ??= []).push(entry.player.id);
+  }
+  return starts;
 }

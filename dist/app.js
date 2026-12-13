@@ -1,5 +1,6 @@
 import { freeAgentModel, weightedPlayerRows, playerRatings, ruledOut, minimumGames, protectRosteredPercent } from "./free-agent-ratings.js";
 import { powerRankingModel } from "./power-rankings.js";
+import { compareScheduledMove } from "./comparison-projections.js";
 import { evaluateMoves } from "./trade-simulation.js";
 import { halfLifeDays, halfLifeOptions } from "./recency.js";
 import { downloadPair, feedDirectory, validatePair } from "./feed.js";
@@ -329,7 +330,7 @@ function categoryDetail(impact, shifts) {
     const rank = simulated ? `<td>${place(c.rankBefore)} → ${place(c.rankAfter)}</td>` : "";
     return `<tr><th scope="row">${esc(label)}</th>${rank}<td>${fmt(c.before)}</td><td>${fmt(c.after)}</td><td>${delta}</td></tr>`;
   }).join("");
-  return `<table class="trade-odds"><caption>${simulated ? "Your category power rankings" : "Your category strength"}</caption><thead><tr><th>Category</th>${simulated ? "<th>Rank</th>" : ""}<th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>
+  return `<table class="trade-odds category-strength"><caption>${simulated ? "Your category power rankings" : "Your category strength"}</caption><thead><tr><th>Category</th>${simulated ? "<th>Rank</th>" : ""}<th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>
     <p>${simulated ? "Scores average your simulated results against the league in a three-start week. A category win counts one and a tie counts half." : "Strength adds your roster’s standardized player ratings. Higher is better in every category."}</p>`;
 }
 function moveDetail(impact, partner, shifts) {
@@ -343,8 +344,32 @@ function moveDetail(impact, partner, shifts) {
     return ranks + "<p>Refresh the private league snapshot to include free-agent lineup eligibility.</p>";
   const table = impact.matchups.map(m => `<tr><th scope="row">${esc(state.teams[m.id])}${m.id === current ? " · Current opponent" : ""}</th><td>${percent(m.before)}</td><td>${percent(m.after)}</td><td>${pp(m.after == null || m.before == null ? null : m.after - m.before)}</td></tr>`).join("");
   const cats = categories.filter(([k]) => context.categories.includes(k)).map(([,name]) => name).join(", ");
-  return ranks + `<table class="trade-odds"><caption>Your matchup win probability</caption><thead><tr><th>Opponent</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${table}</tbody></table>
+  return ranks + `<table class="trade-odds"><caption>All opponents from a level start</caption><thead><tr><th>Opponent</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${table}</tbody></table>
     <p>${dateText(context.start)}–${dateText(context.end)} · 1,000 trials per opponent, starting level. Each team fields eligible players with season game logs. Lineups prioritize player rank. Each selected starter plays with their estimated availability. League scoring uses ${cats}. Ties count separately from wins.</p>`;
+}
+function scheduledComparisonView(projection) {
+  if (projection.reason) return `<p><strong>Matchup projections</strong> · ${esc(projection.reason)}</p>`;
+  const { current, categories: odds, effective, covered, scheduled } = projection;
+  const opponent = current && esc(state.teams[current.opponentId]);
+  const currentHeading = '<h3>Current matchup win probability</h3>';
+  let currentView = `<p>${esc(current?.reason ?? "No current matchup has an assigned opponent.")}</p>`;
+  if (current && !current.reason) {
+    currentView = `<table class="trade-odds current-projection"><caption>vs. ${opponent} · ${dateText(current.start)}–${dateText(current.end)}</caption>
+      <thead><tr><th>Before</th><th>After replacement</th><th>Change</th></tr></thead>
+      <tbody><tr><td>${percent(current.before)}</td><td>${percent(current.after)}</td><td>${pp(current.after - current.before)}</td></tr></tbody></table>
+      <p>Includes earned stats as of ${dateText(projection.asOf)}. ${effective > current.end ? "The replacement takes effect after this matchup ends." : "The replacement takes effect " + dateText(effective) + "."}</p>`;
+  }
+  const scheduleHeading = '<h3>Category improvement across the schedule</h3>';
+  if (!covered) return currentHeading + currentView + scheduleHeading +
+    `<p>${scheduled ? "No scheduled matchups have complete projection inputs." : "No remaining matchups have assigned opponents."}</p>`;
+  const rows = categories.filter(([key]) => key in odds).map(([key, label]) => {
+    const c = odds[key];
+    return `<tr><th scope="row">${esc(label)}</th><td>${percent(c.before)}</td><td>${percent(c.after)}</td><td><strong>${percent(c.better)}</strong></td><td>${c.matches}</td></tr>`;
+  }).join("");
+  return currentHeading + currentView + scheduleHeading +
+    `<div class="scroll-table"><table class="trade-odds schedule-projection"><caption>Category odds over ${covered} of ${scheduled} scheduled matchups</caption>
+    <thead><tr><th>Category</th><th>Win before</th><th>Win after</th><th>Improve</th><th>Matchups</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p>Each matchup counts equally, including the current one when available. Improve is the chance a loss becomes a tie or win, or a tie becomes a win, in 1,000 paired trials per matchup. Unscored categories are excluded.</p>`;
 }
 let lastComparison;
 function comparisonImpact() {
@@ -373,7 +398,8 @@ function comparisonImpact() {
     detail = `<p>Roster projections need game history for ${missing.join(" and ")}.</p>`;
   } else {
     const rosters = fantasyRosters(state.teams, state.ownership, data.players);
-    const [move] = evaluateMoves([{ outgoingId, incomingId, partnerId }], rosters, byId, state.cats, report?.tradeContext, "preview");
+    const offer = { outgoingId, incomingId, partnerId };
+    const [move] = evaluateMoves([offer], rosters, byId, state.cats, report?.tradeContext, "preview");
     const home = comparisonFit(rows, "mine", outgoingId, incomingId, state.cats);
     const partnerKeys = report?.proposals?.leagueCategories;
     const useLeague = partnerId && partnerKeys?.length && String(partnerKeys) !== String(state.cats);
@@ -384,7 +410,15 @@ function comparisonImpact() {
       away?.category && `<dt>${esc(state.teams[partnerId])} gets</dt><dd>${categoryBenefit(away.category, incoming, outgoing)}.</dd>`,
     ].filter(Boolean).join("");
     const average = move.impact.averageGain;
-    detail = (average == null ? "" : `<p><strong>${pp(average)}</strong> average matchup win probability change</p>`) +
+    const leagueCats = report?.tradeContext?.categories;
+    let projectionRows = byId;
+    if (leagueCats?.length && String(leagueCats) !== String(state.cats)) {
+      const leagueRanks = rankWindowRows(rows, leagueCats);
+      projectionRows = new Map([...byId, ...leagueRanks.map(row => [row.player.id, row])]);
+    }
+    const projection = compareScheduledMove(offer, rosters, projectionRows, report,
+      usableSchedule(schedule, data.season) ? schedule : null, state.halfLife, raterPool);
+    detail = scheduledComparisonView(projection) + (average == null ? "" : `<p><strong>${pp(average)}</strong> average win probability change against all opponents from a level start</p>`) +
       (benefits ? `<dl>${benefits}</dl>` : "") + moveDetail(move.impact, partnerId, home?.shifts);
   }
   const html = `<section class="move-detail"><h2>${heading}</h2>${direction}${availability}${detail}</section>`;
