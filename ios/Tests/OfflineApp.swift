@@ -48,19 +48,22 @@ struct OfflineApp {
         }
 
         let web = try await openApp()
-        try await waitFor("[...document.querySelectorAll('.masthead nav button')].map(b=>b.textContent).join('|') === 'Moves|Compare Players|Player Rankings|Matchup Projector|Power Rankings' && !document.querySelector('h1, .brand, .masthead nav details') && document.querySelector('[name=move-mode]:checked').value === 'agents'", in: web)
+        try await waitFor("[...document.querySelectorAll('.masthead nav button')].map(b=>b.getAttribute('aria-label')).join('|') === 'Moves|Compare Players|Player Rankings|Matchup Projector|Power Rankings' && document.querySelector('h1').textContent === 'Moves' && document.querySelector('[name=move-mode]:checked').value === 'agents'", in: web)
         for page in ["agents", "trades"] {
             _ = try await web.evaluateJavaScript("document.querySelector('[name=move-mode][value=\(page)]').click()")
             let result = try await web.evaluateJavaScript("""
                 (() => {
-                    const move = document.querySelector('.move');
-                    if (document.querySelector('h1, .brand') ||
+                    document.querySelector('[data-action=more-moves]')?.click();
+                    const move = document.querySelector('#move-list .move:last-child');
+                    if (document.querySelector('h1').textContent !== 'Moves' ||
                         document.querySelector('[name=move-mode]:checked').value !== '\(page)' ||
                         document.querySelector('.portrait') ||
                         document.documentElement.scrollWidth > innerWidth) return false;
                     if (!move) return !!document.querySelector('.empty');
                     const players = [...move.querySelectorAll('.move-player strong')].map(el => el.textContent);
                     if (move.querySelector('summary') || !move.querySelector('button.move-grid')) return false;
+                    const pair = move.querySelector('button');
+                    window.reviewedMove = { outgoing:pair.dataset.outgoing, incoming:pair.dataset.compare };
                     move.querySelector('.incoming strong').click();
                     const detail = document.querySelector('.move-detail');
                     if (!detail || !detail.innerText.includes('You get') ||
@@ -72,9 +75,12 @@ struct OfflineApp {
                 })()
                 """)
             guard result as? Bool == true else { throw CheckFailed(message: "Paired recommendation: \(page)") }
-            _ = try await web.evaluateJavaScript("document.querySelector('nav > button').click()")
+            _ = try await web.evaluateJavaScript("document.querySelector('[data-action=return-to-list]')?.click()")
             try await waitFor("document.querySelector('[name=move-mode]:checked').value === '\(page)'", in: web)
+            try await waitFor("!document.querySelector('.move') || (document.activeElement.dataset.outgoing === reviewedMove.outgoing && document.activeElement.dataset.compare === reviewedMove.incoming)", in: web)
         }
+        _ = try await web.evaluateJavaScript("window.scrollTo(0, document.body.scrollHeight)")
+        try await waitFor("document.querySelector('nav').getBoundingClientRect().bottom === innerHeight && document.querySelector('footer').getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top", in: web)
         _ = try await web.evaluateJavaScript("""
             const chooseLife = value => {
                 const select = document.querySelector('#half-life');
@@ -113,10 +119,10 @@ struct OfflineApp {
                 (() => {
                     document.querySelector('.masthead [data-page=\(page)]').click();
                     const current = document.querySelector('.masthead [aria-current="page"]');
-                    return current.innerText === '\(title)' &&
-                        document.querySelector('main').getAttribute('aria-label') === current.innerText &&
-                        document.title === current.innerText + ' · Courtview' &&
-                        !document.querySelector('main h1, main nav') &&
+                    const title = current.getAttribute('aria-label');
+                    return title === '\(title)' && document.querySelector('h1').textContent === title &&
+                        document.querySelector('main').getAttribute('aria-label') === title &&
+                        document.title === title + ' · Courtview' &&
                         document.documentElement.scrollWidth <= innerWidth &&
                         ('\(page)' !== 'teams' || !!document.querySelector('.standings-table .mine-row'));
                 })()
@@ -165,6 +171,22 @@ struct OfflineApp {
 
         try await waitFor("!document.querySelector('[data-page=roster],[data-owner]')", in: web)
         web.setFrameSize(NSSize(width: 320, height: 800))
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('nav [data-page=teams]').click();
+            const sort = document.querySelector('#team-sort');
+            const category = sort.options[sort.options.length-1];
+            sort.value = category.value;
+            sort.dispatchEvent(new Event('change', {bubbles:true}));
+            const standings = document.querySelector('.standings-table');
+            const region = standings.parentElement;
+            if (document.getElementById('team-sort').getBoundingClientRect().height < 44 ||
+                standings.rows[0].cells[1].title !== category.textContent ||
+                standings.rows[1].cells[1].getBoundingClientRect().right > innerWidth ||
+                document.activeElement.id !== 'team-sort') throw Error('Sorted category outside phone view');
+            region.scrollLeft = region.scrollWidth;
+            if (Math.abs(standings.rows[1].cells[0].getBoundingClientRect().left - region.getBoundingClientRect().left) > 1)
+                throw Error('Team label lost when scrolling across categories');
+            """)
         _ = try await web.evaluateJavaScript("""
             document.querySelector('nav [data-page=rankings]').click();
             const rankedRows = () => [...document.querySelectorAll('.list-table tbody tr')];
@@ -315,6 +337,19 @@ struct OfflineApp {
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
+                const switchViews = () => {
+                    document.querySelector('[data-matchup-view=custom]').click();
+                    if (!document.querySelector('[data-matchup-view=custom][aria-pressed=true]') ||
+                        document.querySelector('.league-forecast')) throw Error('Switch to custom matchup');
+                    document.querySelector('[data-matchup-view=league]').click();
+                };
+                switchViews();
+                if (expectedLeague.forecast) {
+                    const f = expectedLeague.forecast;
+                    const win = f.prediction.outcomes[f.home === expectedLeague.teamId ? 'a' : 'b'];
+                    if (document.querySelector('.forecast-odds .outcome-win dd').textContent !==
+                        (100 * (win / f.prediction.trials)).toFixed(1) + '%') throw Error('Headline forecast perspective');
+                }
                 if (expectedLeague.lineupContext && expectedLeague.forecast) {
                     const panel = document.querySelector('.projection-players');
                     if (panel.querySelectorAll('.lineup-grid section').length !== 2)
@@ -330,13 +365,15 @@ struct OfflineApp {
                         starter.click();
                         if (row().checked || row().closest('label').querySelector('b').textContent !== '0 left')
                             throw Error('Sitting a starter left a counted game');
+                        const adjustedOdds = document.querySelector('.forecast-odds').textContent;
+                        switchViews();
+                        if (row().checked || document.querySelector('.forecast-odds').textContent !== adjustedOdds)
+                            throw Error('Switching matchup views lost the lineup adjustment');
                         row().click();
                         if (row().closest('label').querySelector('small').textContent !== before)
                             throw Error('Restoring availability changed counted dates');
                     }
                 }
-                document.querySelector('[data-action=toggle-matchup]').click();
-                document.querySelector('[data-action=toggle-matchup]').click();
                 document.querySelector('[data-page=teams]').click();
                 if (!document.querySelector('.standings-table .mine-row')) throw Error('Synced league standings');
                 """)

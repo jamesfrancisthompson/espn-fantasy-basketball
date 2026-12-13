@@ -37,6 +37,8 @@ Power Rankings SHALL simulate 1,000 schedule-neutral weeks between every pair of
 #### Scenario: Open Power Rankings
 - WHEN the manager opens Power Rankings
 - THEN the table shows each team’s overall rank, simulated matchup score and ranks and scores for the selected categories.
+- WHEN the manager sorts by a category on a phone
+- THEN its rank and score appear directly beside each team without horizontal scrolling. Team names remain visible while the manager scrolls to other categories.
 
 #### Scenario: Change the scoring categories
 - WHEN a category or half-life changes
@@ -47,7 +49,13 @@ Managers SHALL select two distinct fantasy teams and a scoring week. A synced ES
 
 #### Scenario: Open Matchup from the ribbon
 - WHEN the current week is selected
-- THEN the projector uses the current Eastern-time matchup. Personal league opponents are selected and remembered per week.
+- THEN the projector uses the current Eastern-time matchup. The manager can select another scoring week, and personal league opponents are remembered per week.
+- WHEN a league snapshot supplies a current forecast
+- THEN the manager sees win, loss and tie probabilities from their team's perspective before the category breakdown. Unscored outcomes remain distinct. The league forecast and custom matchup are selectable above the results, including when a forecast is unavailable.
+- WHEN the manager changes a synced player's availability
+- THEN the headline and category breakdown use the same recalculated starts. Returning to the league forecast preserves the adjustment for that scoring week.
+- WHEN the manager selects two teams for a custom lineup projection
+- THEN the headline identifies the first selected team's chance of winning.
 
 #### Scenario: Forecast an in-progress week
 - WHEN a synced roster has more scheduled players than available active slots

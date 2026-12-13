@@ -29,17 +29,8 @@ function leagueNotice(state) {
   const unassigned = Object.values(state.ownership).filter(
     (id) => id === "other",
   ).length;
-  const notices = [];
-  if (state.example) notices.push("Example league assignments.");
-  if (unassigned && state.example)
-    notices.push(
-      unassigned + " players are rostered by an unspecified opponent.",
-    );
-  return notices.length
-    ? '<div class="league-notice"><span>' +
-        notices.join(" ") +
-        '</span></div>'
-    : "";
+  return unassigned && state.example
+    ? `<p class="league-notice">${unassigned} players are rostered by an unspecified opponent.</p>` : "";
 }
 const standingsPercent = value => value == null ? "—" : (100 * value).toFixed(1) + "%";
 
@@ -51,56 +42,23 @@ export function standingsView(state, rosters, byId) {
   const table = teamStandings(rosters, byId, state.cats).sort(
     (a, b) => sortRank(a) - sortRank(b) || a.name.localeCompare(b.name),
   );
-  const head = cats
-    .map(
-      ([k, abbr, name]) =>
-        '<th scope="col" title="' + name + '">' + abbr + "</th>",
-    )
-    .join("");
-  const body = table
-    .map(
-      (team) =>
-        '<tr class="' +
-        (team.id === "mine" ? "mine-row" : "") +
-        '"><td>' +
-        (team.powerRank ? "#" + team.powerRank : "—") +
-        '</td><th scope="row">' +
-        esc(team.name) +
-        "</th><td>" +
-        standingsPercent(team.scores.overall) +
-        "</td>" +
-        cats
-          .map(([k]) => {
-            const r = team.ranks[k];
-            return (
-              "<td>" +
-              (r
-                ? '<b class="rank-number ' +
-                  (r === 1 ? "first-rank" : "") +
-                  '">#' +
-                  r +
-                  "</b><small>" +
-                  standingsPercent(team.scores[k]) +
-                  "</small>"
-                : "—") +
-              "</td>"
-            );
-          })
-          .join("") +
-        "</tr>",
-    )
-    .join("");
-  return (
-    leagueNotice(state) +
-    '<section class="panel team-panel power-panel"><div class="panel-head"><p>1,000 simulated weeks · 3 starts per player · ties count half</p><label>Sort by <select id="team-sort">' +
-    option("overall", "Overall strength", sort) +
-    cats.map(([k, l]) => option(k, l, sort)).join("") +
-    '</select></label></div><div class="scroll-table"><table class="standings-table" aria-label="Category standings"><thead><tr><th>Overall</th><th>Fantasy team</th><th title="Average matchup result against every eligible opponent">Matchup score</th>' +
-    head +
-    "</tr></thead><tbody>" +
-    body +
-    "</tbody></table></div></section>"
-  );
+  const columns = [["overall", "Overall", "Overall matchup score"], ...cats];
+  const ordered = [columns.find(([key]) => key === sort), ...columns.filter(([key]) => key !== sort)];
+  const headings = ordered.map(([key, label, name]) =>
+    `<th scope="col" title="${esc(name)}"${key === sort ? ' aria-sort="ascending"' : ""}>${esc(label)}</th>`).join("");
+  const body = table.map(team => {
+    const scores = ordered.map(([key]) => {
+      const rank = key === "overall" ? team.powerRank : team.ranks[key];
+      return `<td>${rank ? `<b>#${rank}</b><small>${standingsPercent(team.scores[key])}</small>` : "—"}</td>`;
+    }).join("");
+    return `<tr class="${team.id === "mine" ? "mine-row" : ""}"><th scope="row">${esc(team.name)}</th>${scores}</tr>`;
+  }).join("");
+  return leagueNotice(state) + `<section class="panel team-panel power-panel"><div class="panel-head">
+    <label>Sort by <select id="team-sort">${option("overall", "Overall strength", sort)}${cats.map(([key, , name]) => option(key, name, sort)).join("")}</select></label>
+    <p>1,000 simulated weeks · 3 starts per player · ties count half</p></div>
+    <div class="scroll-table" role="region" aria-label="Team ranks and scores by category" tabindex="0">
+    <table class="standings-table" aria-label="Category standings"><thead><tr><th scope="col">Fantasy team</th>${headings}</tr></thead>
+    <tbody>${body}</tbody></table></div></section>`;
 }
 
 function lineups(a, b) {
@@ -212,7 +170,7 @@ export function projectorView(state, rosters, byId, schedule, season, report, po
     ${rosters.map((t) => option(t.id, t.name, selected)).join("")}</select>`;
   if (rosters.length < 2)
     return unavailable(
-      'Add an opponent under <button class="link-button" data-action="teams">Manage teams</button>, then assign players in League Roster.',
+      'A custom matchup needs two fantasy teams. Import a league snapshot with an opponent in <button class="link-button" data-action="data">Data Manager</button>.',
     );
   header +=
     '<section class="panel projection-controls"><label>First team' +

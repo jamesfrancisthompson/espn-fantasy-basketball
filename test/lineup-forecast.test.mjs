@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lineupFixture } from "../test-support/lineup-fixture.mjs";
 import { buildForecasts } from "../scripts/league-forecasts.mjs";
-import { lineupForecastView } from "../dist/scheduled-matchup.js";
+import { lineupForecastView, scheduledMatchup } from "../dist/scheduled-matchup.js";
 import { planLineup, upcomingLineup } from "../dist/lineup-forecast.js";
 import { weightedPlayerRows } from "../dist/free-agent-ratings.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
@@ -90,4 +90,30 @@ test("the collector and Matchup view rank contested starts using fixture history
   const html = lineupForecastView(report, 1, 2, 1, ["pts"], { halfLife: 30, lineups: {} }, rows);
   assert.match(html, /Player 3\s*<small>Dec 3<\/small>/);
   assert.match(html, /Player 1\s*<small>No counted games<\/small>/);
+});
+
+test("the headline follows the selected team and recalculates when remaining starts change", t => {
+  const dir = mkdtempSync(join(tmpdir(), "lineup-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { league, players } = lineupFixture(dir);
+  const season = { players, asOf: "2026-12-01", raterPlayerIds: players.map(p => p.id) };
+  const schedule = { games: [["2026-10-20", "NYK", "BOS"], ["2026-12-03", "NYK", "BOS"]], end: "2026-12-06" };
+  const { forecasts: [forecast], context } = buildForecasts(league, season, schedule, "2026-12-02");
+  const report = {
+    names: { 1: "Home", 2: "Away" }, teamId: 2, lineupContext: context,
+    forecast, notices: [], evaluation: { pending: 0, metrics: {}, bands: [] },
+  };
+  const state = { halfLife: 30, lineups: {} };
+  const rows = new Map(weightedPlayerRows(players, season.asOf, 30, schedule).map(row => [row.player.id, row]));
+  const odds = side => (100 * (forecast.prediction.outcomes[side] / forecast.prediction.trials)).toFixed(1) + "%";
+  const view = () => scheduledMatchup(report, 30, state, rows);
+  assert.ok(view().includes(`<dt>Your win</dt><dd>${odds("b")}</dd>`));
+  const custom = lineupForecastView(report, 1, 2, 1, context.categories, state, rows);
+  assert.ok(custom.includes(`<dt>First team win</dt><dd>${odds("a")}</dd>`));
+
+  // Both teams started level. With every remaining start removed, each trial must tie.
+  state.lineups[context.start] = ["1", "2"];
+  assert.match(view(), /<dt>Tie<\/dt><dd>100\.0%<\/dd>/);
+  state.lineups[context.start] = [];
+  assert.ok(view().includes(`<dt>Your win</dt><dd>${odds("b")}</dd>`));
 });

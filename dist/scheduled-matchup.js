@@ -17,32 +17,27 @@ const table = (columns, rows) =>
     .join("") +
   "</tbody></table></div>";
 
-function forecastTable({ forecast, teamId, names }) {
+function forecastTable({ forecast, teamId, names }, winLabel = "Your win") {
   if (!forecast) return "<p>No current projection is available.</p>";
   const { prediction: p, input, home, away } = forecast;
   const h = home === teamId ? "a" : "b",
     other = h === "a" ? "b" : "a";
-  const rows = [
-    ["Overall", p.outcomes],
-    ...Object.entries(p.categories).map(([k, v]) => [labels[k], v]),
-  ];
+  const outcomes = [["win", winLabel, h], ["loss", "Loss", other], ["tie", "Tie", "tie"]];
+  if (p.outcomes.na) outcomes.push(["unscored", "Unscored", "na"]);
+  const odds = outcomes.map(([key, label, side]) =>
+    `<div class="outcome-${key}"><dt>${label}</dt><dd>${percent(p.outcomes[side] / p.trials)}</dd></div>`).join("");
+  const bar = outcomes.map(([key, , side]) =>
+    `<span class="outcome-${key}" style="flex-grow:${Number(p.outcomes[side])}"></span>`).join("");
   const missing = [...input.a.excluded, ...input.b.excluded];
   return (
-    "<h2>" +
-    esc(names[teamId]) +
-    " vs. " +
-    esc(names[h === "a" ? away : home]) +
-    "</h2><p>" +
-    esc(p.trials) +
-    " trials · " +
-    esc(forecast.dates.start) +
-    " through " +
-    esc(forecast.dates.end) +
-    "</p>" +
+    `<section class="forecast-summary"><p>${dateText(forecast.dates.start)} – ${dateText(forecast.dates.end, true)} · ${esc(p.trials.toLocaleString("en-US"))} trials</p>
+      <h2>${esc(names[teamId])} <span>vs.</span> ${esc(names[h === "a" ? away : home])}</h2>
+      <dl class="forecast-odds">${odds}</dl><div class="odds-bar" aria-hidden="true">${bar}</div></section>
+      <h3>Category probabilities</h3>` +
     table(
-      ["Result", "Win", "Loss", "Tie", "Unscored"],
-      rows.map(([k, v]) => [
-        k,
+      ["Category", "Win", "Loss", "Tie", "Unscored"],
+      Object.entries(p.categories).map(([k, v]) => [
+        labels[k],
         ...[h, other, "tie", "na"].map((s) => percent(v[s] / p.trials)),
       ]),
     ) +
@@ -142,7 +137,8 @@ export function lineupForecastView(report, home, away, firstTeam, categories, st
     return `<section><h3>${esc(report.names[id])}</h3>${used}${players}</section>`;
   };
   const teams = firstTeam === home ? teamList(home, a) + teamList(away, b) : teamList(away, b) + teamList(home, a);
-  return forecastTable({ forecast, teamId: firstTeam, names: report.names }) +
+  const winLabel = firstTeam === report.teamId ? "Your win" : "First team win";
+  return forecastTable({ forecast, teamId: firstTeam, names: report.names }, winLabel) +
     '<details class="panel projection-players"><summary>Player availability &amp; counted games</summary>' +
     '<p>Uncheck a player to project a missed game on each remaining date. Earned stats stay fixed.</p>' +
     '<div class="lineup-grid">' + teams + '</div></details>';
@@ -153,13 +149,14 @@ export function scheduledMatchup(report, halfLife, state, rows, pool) {
   const prediction = current?.halfLifeDays === halfLife
     ? current.prediction : current?.predictionsByHalfLife?.[halfLife];
   const forecast = prediction ? { ...current, prediction } : null;
+  const useLineup = report.lineupContext && current && state;
   return (
-    '<section class="panel">' +
-    (report.lineupContext && current && state
+    '<section class="panel league-forecast">' +
+    (useLineup
       ? lineupForecastView(report, current.home, current.away, report.teamId,
           report.lineupContext.categories, state, rows, pool)
       : forecastTable({ ...report, forecast })) +
-    (current && !forecast ? "<p>The next league sync will refresh the half-life projections.</p>" : "") +
+    (current && !forecast && !useLineup ? "<p>The next league sync will refresh the half-life projections.</p>" : "") +
     report.notices.map((n) => "<p>" + esc(n) + "</p>").join("") +
     '</section><details class="panel scorelines"><summary>Forecast backtesting</summary>' +
     backtestTable(report.evaluation) +
