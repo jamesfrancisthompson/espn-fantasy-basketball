@@ -337,15 +337,42 @@ struct OfflineApp {
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
-                document.querySelector('[data-matchup-view=custom]').click();
-                if (!document.querySelector('[data-matchup-view=custom][aria-pressed=true]') ||
-                    document.querySelector('.forecast-summary')) throw Error('Switch to custom matchup');
-                document.querySelector('[data-matchup-view=league]').click();
+                const switchViews = () => {
+                    document.querySelector('[data-matchup-view=custom]').click();
+                    if (!document.querySelector('[data-matchup-view=custom][aria-pressed=true]') ||
+                        document.querySelector('.league-forecast')) throw Error('Switch to custom matchup');
+                    document.querySelector('[data-matchup-view=league]').click();
+                };
+                switchViews();
                 if (expectedLeague.forecast) {
                     const f = expectedLeague.forecast;
                     const win = f.prediction.outcomes[f.home === expectedLeague.teamId ? 'a' : 'b'];
                     if (document.querySelector('.forecast-odds .outcome-win dd').textContent !==
                         (100 * (win / f.prediction.trials)).toFixed(1) + '%') throw Error('Headline forecast perspective');
+                }
+                if (expectedLeague.lineupContext && expectedLeague.forecast) {
+                    const panel = document.querySelector('.projection-players');
+                    if (panel.querySelectorAll('.lineup-grid section').length !== 2)
+                        throw Error('Missing matchup lineup');
+                    panel.open = true;
+                    const starter = [...panel.querySelectorAll('input:checked')].find(el =>
+                        parseInt(el.closest('label').querySelector('b').textContent) > 0);
+                    if (starter) {
+                        const id = starter.dataset.projectPlayer;
+                        const row = () => [...document.querySelectorAll('.projection-players input')]
+                            .find(el => el.dataset.projectPlayer === id);
+                        const before = row().closest('label').querySelector('small').textContent;
+                        starter.click();
+                        if (row().checked || row().closest('label').querySelector('b').textContent !== '0 left')
+                            throw Error('Sitting a starter left a counted game');
+                        const adjustedOdds = document.querySelector('.forecast-odds').textContent;
+                        switchViews();
+                        if (row().checked || document.querySelector('.forecast-odds').textContent !== adjustedOdds)
+                            throw Error('Switching matchup views lost the lineup adjustment');
+                        row().click();
+                        if (row().closest('label').querySelector('small').textContent !== before)
+                            throw Error('Restoring availability changed counted dates');
+                    }
                 }
                 document.querySelector('[data-page=teams]').click();
                 if (!document.querySelector('.standings-table .mine-row')) throw Error('Synced league standings');

@@ -91,3 +91,27 @@ test("discloses missing schedule inputs and excludes uncovered fixtures from cat
   delete report.comparisonSchedule;
   assert.match(run().reason, /Refresh/);
 });
+
+test("a same-day add/drop respects the synced player's lock and replans an open slot", () => {
+  const { run, calendar, context, current, report, schedule } = setup();
+  calendar.effective = today;
+  calendar.matchups = [current];
+  context.categories = ["reb"];
+  schedule.games[0] = [today, "BOS", "NYK"];
+  current.mine.actual = totals({});
+  const starter = { ...current.mine.lineup[0], club: "BOS", locked: true };
+  const team = { actual: current.mine.actual, players: [starter], used: 0 };
+  report.teamId = 1;
+  report.lineupContext = { today, days: [[today, ["BOS", "NYK"]]], slots: context.slots, teams: { 1: team } };
+
+  // The free agent contributes rebounds, but cannot take a start that already locked.
+  const odds = () => {
+    const projection = run().current;
+    return [projection.before, projection.after];
+  };
+  assert.deepEqual(odds(), [0, 0]);
+  starter.locked = false;
+  assert.deepEqual(odds(), [0, 1]);
+  report.lineupContext.weekly = true;
+  assert.deepEqual(odds(), [0, 0]);
+});

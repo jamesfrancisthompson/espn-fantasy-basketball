@@ -1,4 +1,5 @@
-import { assignSlots, boxScoreKeys } from "./league.js";
+import { assignSlots, boxScoreKeys, nbaClub } from "./league.js";
+import { lineupRanks, modeledStarts, planLineup } from "./lineup-forecast.js";
 import { createLineupTrials, exchangedRosters } from "./lineup-trials.js";
 import { dateShift, winner } from "./model.js";
 import { halfLifeDays } from "./recency.js";
@@ -77,7 +78,7 @@ function scoreFixture(before, after, categories) {
   return { before: beforeMeasured ? beforeWins / trials : null, after: afterMeasured ? afterWins / trials : null, counts };
 }
 
-export function compareScheduledMove(offer, rosters, rows, report, schedule, halfLife = halfLifeDays) {
+export function compareScheduledMove(offer, rosters, rows, report, schedule, halfLife = halfLifeDays, playerPool) {
   const calendar = report?.comparisonSchedule, context = report?.tradeContext;
   if (!calendar || !schedule?.games?.length)
     return { reason: "Refresh the private league snapshot and NBA schedule to see matchup projections." };
@@ -85,6 +86,8 @@ export function compareScheduledMove(offer, rosters, rows, report, schedule, hal
     return { reason: context?.reason ?? "League scoring, lineup settings or the next transaction date are unavailable." };
 
   const sampler = createLineupTrials(rows, context);
+  const lineup = report.lineupContext;
+  const ranks = lineup && lineupRanks(rows, context.categories, playerPool);
   const changed = exchangedRosters(rosters, rows, offer);
   const teams = new Map(rosters.map((team, i) => [team.id, { before: team, after: changed[i] }]));
   const categories = Object.fromEntries(context.categories.map(key =>
@@ -105,6 +108,21 @@ export function compareScheduledMove(offer, rosters, rows, report, schedule, hal
     if (side) {
       const outgoing = side.lineup.find(p => p.id === replacement.give);
       if (!outgoing || side.lineup.some(p => p.id === replacement.get)) return null;
+      if (lineup) {
+        const teamId = mine ? report.teamId : id.slice("team-".length);
+        const team = lineup.teams[teamId];
+        const current = team?.players.find(player => player.id === outgoing.id);
+        if (!current) return null;
+        const otherTeam = mine ? offer.partnerId?.slice("team-".length) : report.teamId;
+        const traded = lineup.teams[otherTeam]?.players.find(player => player.id === incoming.id);
+        const player = { ...incoming, club: traded?.club ?? nbaClub(rows.get(incoming.id).player.team),
+          slot: 12, locked: false, out: !incoming.eligible?.length };
+        const move = { incoming: player, outgoingId: outgoing.id, effective: calendar.effective,
+          lockedToday: current.locked || traded?.locked };
+        const starts = modeledStarts(planLineup(lineup, team, rows, ranks, halfLife, [], move));
+        const after = simulateSide(sampler, rows, candidates, { ...side, starts }, days, calendar, context.slots);
+        return { before, after };
+      }
       replacement.slot = outgoing.slot;
       next = side.lineup.map(entry => entry === outgoing ? incoming : entry);
     }

@@ -428,7 +428,7 @@ function comparisonImpact() {
       projectionRows = new Map([...byId, ...leagueRanks.map(row => [row.player.id, row])]);
     }
     const projection = compareScheduledMove(offer, rosters, projectionRows, report,
-      usableSchedule(schedule, data.season) ? schedule : null, state.halfLife);
+      usableSchedule(schedule, data.season) ? schedule : null, state.halfLife, raterPool);
     detail = scheduledComparisonView(projection) + (average == null ? "" : `<p><strong>${pp(average)}</strong> average win probability change against all opponents from a level start</p>`) +
       (benefits ? `<dl>${benefits}</dl>` : "") + moveDetail(move.impact, partnerId, home?.shifts);
   }
@@ -631,11 +631,11 @@ function pageContent() {
     ? `<div class="matchup-modes" role="group" aria-label="Matchup view">
       <button data-matchup-view="league" aria-pressed="${!exploreMatchup}">League forecast</button>
       <button data-matchup-view="custom" aria-pressed="${exploreMatchup}">Custom matchup</button></div>` : "";
-  if (matchupModes && !exploreMatchup) return matchupModes + scheduledMatchup(data.scheduledLeague.report, state.halfLife);
+  if (matchupModes && !exploreMatchup) return matchupModes + scheduledMatchup(data.scheduledLeague.report, state.halfLife, state, byId, raterPool);
   const rosters = fantasyRosters(state.teams, state.ownership, data.players);
   return page === "teams"
     ? standingsView(state, rosters, byId) + powerRankingTestView(data.scheduledLeague?.report.powerRankingTest)
-    : matchupModes + projectorView(state, rosters, byId, schedule, data.season);
+    : matchupModes + projectorView(state, rosters, byId, schedule, data.season, data.scheduledLeague?.report, raterPool);
 }
 function renderAnalysis() {
   rankings();
@@ -1074,7 +1074,7 @@ document.addEventListener("change", (e) => {
     return;
   }
   if (el.dataset.projectPlayer) {
-    const week = app.querySelector("#match-week").value;
+    const week = el.dataset.week ?? app.querySelector("#match-week").value;
     const ids = new Set(state.lineups[week] ?? []);
     if (el.checked) ids.delete(el.dataset.projectPlayer);
     else ids.add(el.dataset.projectPlayer);

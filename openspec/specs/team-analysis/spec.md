@@ -45,17 +45,37 @@ Power Rankings SHALL simulate 1,000 schedule-neutral weeks between every pair of
 - THEN the ranks reflect the selected categories and the player distributions fitted at the selected half-life.
 
 ### Requirement: Project a weekly matchup
-Managers SHALL select two distinct fantasy teams and a Monday–Sunday week. Recorded games through the analysis date SHALL be fixed in every projection.
+Managers SHALL select two distinct fantasy teams and a scoring week. A synced ESPN matchup SHALL use official earned totals and count eligible remaining starts for both rosters. A projection without synced rules SHALL identify its assumptions.
 
 #### Scenario: Open Matchup from the ribbon
 - WHEN the current week is selected
-- THEN the projector uses the current Monday–Sunday scoring week in US Eastern time. The user can choose another week. Personal league opponents are selected and remembered per week.
+- THEN the projector uses the current Eastern-time matchup. The manager can select another scoring week, and personal league opponents are remembered per week.
 - WHEN a league snapshot supplies a current forecast
 - THEN the manager sees win, loss and tie probabilities from their team's perspective before the category breakdown. Unscored outcomes remain distinct. The league forecast and custom matchup are selectable above the results, including when a forecast is unavailable.
+- WHEN the manager changes a synced player's availability
+- THEN the headline and category breakdown use the same recalculated starts. Returning to the league forecast preserves the adjustment for that scoring week.
+- WHEN the manager selects two teams for a custom lineup projection
+- THEN the headline identifies the first selected team's chance of winning.
 
 #### Scenario: Forecast an in-progress week
-- WHEN the analysis date falls inside the chosen week
-- THEN completed days contribute actual stats once and later scheduled dates contribute projected stats under the assumption that current roster members play all scheduled games.
+- WHEN a synced roster has more scheduled players than available active slots
+- THEN locked starters retain their slots and locked bench players stay on the bench that day. Fit other available players into eligible daily slots. Show each player's counted dates for both teams.
+
+#### Scenario: Rank eligible players for a contested slot
+- WHEN two unlocked players qualify for the same remaining start
+- THEN the collector and Matchup view use the selected categories and the same fixture-based availability estimate through the analysis date to prioritize them. Locked assignments and earned totals still apply.
+
+#### Scenario: Sit an uncertain player
+- WHEN a manager sits a player for the week
+- THEN recompute eligible future starts and keep the official earned totals. Ruled-out players and injured-reserve slots contribute no projected games.
+
+#### Scenario: Reach the matchup games limit
+- WHEN a team begins a day below its ESPN matchup games-played limit
+- THEN all eligible starts on that day count. Later days at or above the limit contribute no starts. If required limit data is unavailable, identify the missing inputs.
+
+#### Scenario: Explore an upcoming scoring week
+- WHEN two synced rosters are selected for a future seven-day projection
+- THEN apply the snapshot’s eligibility, injuries and slot rules to that week’s fixtures. Start the hypothetical matchup with zero earned stats and a fresh games limit. Daily locks from the current week expire.
 
 ### Requirement: Simulate weekly outcomes
 For each included player, the projector SHALL fit statistical distributions from that player's season appearances using the shared calendar-day half-life for means, dispersion and shooting estimates and generate a new box score for every remaining scheduled game in each of 1,000 trials. It SHALL model points, shot mix, shooting volume and accuracy, rebounds, assists, steals, blocks and turnovers. Team totals SHALL combine these draws with recorded production.
@@ -108,6 +128,10 @@ For both sides of each qualifying swap, Courtview SHALL recompute category power
 
 ### Requirement: Compare a replacement on the manager’s actual schedule
 Compare Players SHALL show the manager’s chance of winning the current ESPN matchup before and after a replacement, with the change in percentage points. The before probability SHALL match the current Matchup forecast at the selected half-life. Both rosters retain their official scored totals and starts locked before the move can take effect. A trade changes both teams from the effective date.
+
+#### Scenario: Compare a move using the synced lineup
+- WHEN Compare Players uses a synced current matchup with supported league rules
+- THEN its unchanged roster replays the same modeled starts as Matchup at the selected half-life. After the effective date, a replacement competes for eligible starts using the same lineup priorities. Earned totals, earlier starts, already locked players on the current day and a locked weekly lineup are preserved.
 
 #### Scenario: Compare a move late in the week
 - WHEN the first actionable date is after the current matchup ends
