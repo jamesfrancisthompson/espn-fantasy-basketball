@@ -196,7 +196,7 @@ export async function analyze({
       .get().at;
     if (latest && latest > at)
       throw Error("A newer private snapshot was already saved.");
-    const snapshot = {
+    const snapshotJson = JSON.stringify({
       asOf: season.asOf,
       names,
       ownership,
@@ -204,8 +204,8 @@ export async function analyze({
         [...pool].map(([id, e]) => [id, e.status]),
       ),
       proposals,
-    };
-    recordRun(db, at, snapshot, forecasts, league.schedule, today);
+    });
+    recordRun(db, at, snapshotJson, forecasts, league.schedule, today);
     const evaluation = backtest(db);
     const powerRankingTest = comparePowerForecasts(
       db, league, transactionLeague, rows, season, schedule, today, at,
@@ -244,12 +244,6 @@ export async function analyze({
     const generation = mkdtempSync(join(directory, "run-"));
     const write = (file, body) =>
       writeFileSync(join(generation, file), body, { mode: 0o600, flag: "wx" });
-    let previous;
-    try {
-      previous = readlinkSync(publish);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
     write(
       "season.json",
       JSON.stringify({
@@ -262,10 +256,19 @@ export async function analyze({
     db.exec("COMMIT");
     // Retake the writer lock before swapping so a newer committed run always wins.
     db.exec("BEGIN IMMEDIATE");
-    if (db.prepare("SELECT max(at) AS at FROM observations").get().at === at) {
+    const latestRun = db.prepare("SELECT at, snapshot FROM observations ORDER BY at DESC LIMIT 1").get();
+    if (latestRun.at === at && latestRun.snapshot === snapshotJson) {
+      let previous;
+      try {
+        previous = readlinkSync(publish);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
       renameSync(temporaryLink, publish);
       if (previous && /^run-[a-zA-Z0-9]+$/.test(previous))
         rmSync(join(directory, previous), { recursive: true, force: true });
+    } else {
+      rmSync(generation, { recursive: true, force: true });
     }
     db.exec("COMMIT");
     console.log(

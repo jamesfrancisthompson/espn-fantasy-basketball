@@ -7,11 +7,9 @@ export function initArchive(db) {
       home INTEGER NOT NULL, away INTEGER NOT NULL, inputs TEXT NOT NULL, prediction TEXT NOT NULL, baseline TEXT NOT NULL, result TEXT);`);
 }
 
-export function recordRun(db, at, snapshot, forecasts, schedule, today) {
-  db.prepare("INSERT OR IGNORE INTO observations VALUES (?,?)").run(
-    at,
-    JSON.stringify(snapshot),
-  );
+export function recordRun(db, at, snapshotJson, forecasts, schedule, today) {
+  db.prepare(`INSERT INTO observations (at, snapshot) VALUES (?, ?)
+    ON CONFLICT(at) DO UPDATE SET snapshot = excluded.snapshot`).run(at, snapshotJson);
   const insert = db.prepare(
     "INSERT OR IGNORE INTO forecasts VALUES (?,?,2,?,?,?,?,?,NULL)",
   );
