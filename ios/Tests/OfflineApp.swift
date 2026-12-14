@@ -22,8 +22,10 @@ struct OfflineApp {
                 const season = { ...courtviewResources.season, source: 'Hosted verification' };
                 if (window.rosterTime) {
                     season.players = [...season.players, {id:'test-rookie', name:'Rookie <Six>', team:'', pos:'', games:[]}];
+                    const [waiver, unknown] = season.players;
                     season.scheduledLeague = {
-                        teams: {mine: 'Fixture team'}, ownership: {'test-rookie':'mine'},
+                        teams: {mine: 'Fixture team'}, ownership: {'test-rookie':'mine', [waiver.id]:'other', [unknown.id]:'other'},
+                        waiverPlayerIds: [waiver.id],
                         report: {team: 'Fixture team', at: window.rosterTime, proposals: {}}
                     };
                 }
@@ -343,9 +345,19 @@ struct OfflineApp {
                 const header = document.querySelector('[data-pick=a]');
                 const rows = [...document.querySelectorAll('.comparison-table tbody tr')];
                 if (header.querySelector('span').textContent !== 'Rookie <Six>' ||
-                    header.querySelector('small').textContent !== 'Unranked' ||
+                    header.querySelector('small').textContent !== 'Unranked · ' + team ||
                     !rows.length || !rows.every(row => row.cells[1].textContent === '—'))
                     throw Error('Incorrect comparison for a player without games');
+                const [waiverId, unknownId] = globalThis.courtviewResources
+                    ? courtviewResources.season.players.slice(0, 2).map(p => p.id) : ['1', '2'];
+                document.querySelector('[data-pick=b]').click();
+                const choice = id => [...document.querySelectorAll('[data-choice]')].find(el => el.dataset.choice === id);
+                if (!choice(unknownId)?.textContent.includes('Availability unknown') || !choice(waiverId)?.textContent.includes('On waivers'))
+                    throw Error('Incorrect player availability in the picker');
+                choice(waiverId).click();
+                if (!document.querySelector('[data-pick=b]').textContent.includes('On waivers') ||
+                    !document.querySelector('.move-detail').textContent.includes('This player is on waivers.'))
+                    throw Error('Missing waiver status in comparison');
                 """, arguments: ["team": team], in: nil, contentWorld: .page)
         }
         try await checkRosterCoverage(in: offline, team: "Fixture team")
@@ -358,6 +370,20 @@ struct OfflineApp {
                 try await waitFor("document.querySelector('h1').textContent === '\(title)' && document.querySelector('.tool-title p').textContent === 'Web test team · Stale roster'", in: browser)
                 if page == "rankings" {
                     try await waitFor("!!document.querySelector('.list-table tbody [data-compare]')", in: browser)
+                    _ = try await browser.evaluateJavaScript("""
+                        for (const [id, label] of [['1','On waivers'], ['2','Availability unknown'], ['3','Free agent'], ['4','Visiting team']]) {
+                            const row = document.querySelector('[data-compare="' + id + '"]')?.closest('tr');
+                            if (!row || row.cells[5].textContent !== label || !row.innerText.includes(label))
+                                throw Error('Incorrect ownership in rankings for ' + id);
+                        }
+                        const filter = document.querySelector('#roster-filter');
+                        for (const [group, expected] of [['opponents','4'], ['free','3,5']]) {
+                            filter.value = group;
+                            filter.dispatchEvent(new Event('change', {bubbles: true}));
+                            const ids = [...document.querySelectorAll('.list-table [data-compare]')].map(button => button.dataset.compare);
+                            if (ids.sort().join(',') !== expected) throw Error('Incorrect ' + group + ' filter');
+                        }
+                        """)
                 }
             }
             try await checkRosterCoverage(in: browser, team: "Web test team")

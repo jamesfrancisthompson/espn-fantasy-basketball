@@ -135,3 +135,27 @@ The private feed SHALL identify every player on the synced ESPN transaction rost
 #### Scenario: Find the player after an offline relaunch
 - **WHEN** the packaged app reopens its cached roster and the feed is unavailable
 - **THEN** Power Rankings still identifies the player and fantasy team, and searching Compare Players by name shows the player as unranked with no recorded statistics
+
+### Requirement: Show ESPN player availability
+
+The private feed SHALL identify unrostered players confirmed on waivers by ESPN at the roster cutoff. Player Rankings and Compare Players SHALL distinguish those players from confirmed free agents, rostered players and players whose availability is unknown. Waiver and unknown players SHALL remain excluded from immediate free-agent proposals.
+
+#### Scenario: Inspect a waiver player
+
+- **WHEN** a manager inspects a player on waivers in the rankings or comparison picker, or previews replacing a rostered player with that player
+- **THEN** the interface identifies the waiver status.
+
+#### Scenario: Refresh transaction availability
+
+- **WHEN** the next roster snapshot reports a waiver player as a free agent or on a team, or no longer confirms the player's status
+- **THEN** the interface uses the new status and retains no earlier waiver designation.
+
+#### Scenario: Open an older feed
+
+- **WHEN** the snapshot has no waiver information
+- **THEN** the interface retains its existing ownership labels and makes no waiver claim.
+
+#### Scenario: Filter the rankings by ownership
+
+- **WHEN** a current snapshot distinguishes waivers and unknown availability
+- **THEN** both appear with their status under All players, and neither appears under Free agents or Opponents. Opponents shows players on an opposing roster.
