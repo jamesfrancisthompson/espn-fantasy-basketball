@@ -37,6 +37,8 @@ Power Rankings SHALL simulate 1,000 schedule-neutral weeks between every pair of
 #### Scenario: Open Power Rankings
 - WHEN the manager opens Power Rankings
 - THEN the table shows each team’s overall rank, simulated matchup score and ranks and scores for the selected categories.
+- WHEN the manager sorts by a category on a phone
+- THEN its rank and score appear directly beside each team without horizontal scrolling. Team names remain visible while the manager scrolls to other categories.
 
 #### Scenario: Change the scoring categories
 - WHEN a category or half-life changes
@@ -48,6 +50,8 @@ Managers SHALL select two distinct fantasy teams and a Monday–Sunday week. Rec
 #### Scenario: Open Matchup from the ribbon
 - WHEN the current week is selected
 - THEN the projector uses the current Monday–Sunday scoring week in US Eastern time. The user can choose another week. Personal league opponents are selected and remembered per week.
+- WHEN a league snapshot supplies a current forecast
+- THEN the manager sees win, loss and tie probabilities from their team's perspective before the category breakdown. Unscored outcomes remain distinct. The league forecast and custom matchup are selectable above the results, including when a forecast is unavailable.
 
 #### Scenario: Forecast an in-progress week
 - WHEN the analysis date falls inside the chosen week
@@ -101,3 +105,18 @@ For both sides of each qualifying swap, Courtview SHALL recompute category power
 #### Scenario: Simulate an add/drop
 - WHEN a free agent replaces a roster player
 - THEN the same scheduled trials, lineup rules, league scoring and opponent baselines used for trades evaluate the new lineup. All opponents retain their original rosters. Missing schedule or free-agent eligibility data leaves matchup probabilities unavailable and the roster-fit ordering available.
+
+### Requirement: Compare a replacement on the manager’s actual schedule
+Compare Players SHALL show the manager’s chance of winning the current ESPN matchup before and after a replacement, with the change in percentage points. The before probability SHALL match the current Matchup forecast at the selected half-life. Both rosters retain their official scored totals and starts locked before the move can take effect. A trade changes both teams from the effective date.
+
+#### Scenario: Compare a move late in the week
+- WHEN the first actionable date is after the current matchup ends
+- THEN both current win probabilities are identical, and the replacement still applies to future matchups.
+
+#### Scenario: Compare category outcomes across scheduled matchups
+- WHEN the manager compares a pair in either order
+- THEN each league scoring category shows its before and after win chances and the chance of a strictly better result across the current and remaining scheduled matchups with known opponents. Sample each matchup equally, including repeated opponents on their own dates, with 1,000 paired trials and shared player-game draws. A loss becoming a tie or win and a tie becoming a win count as improvements. Unchanged results count zero. Omit unscored pairs for that category and identify missing coverage.
+
+#### Scenario: Missing forecast inputs
+- WHEN a league snapshot lacks the schedule, an official current score, eligible lineups or complete fixtures for a period
+- THEN identify unavailable projections and show the coverage for any remaining usable matchups. Older snapshots retain the existing roster comparison.
