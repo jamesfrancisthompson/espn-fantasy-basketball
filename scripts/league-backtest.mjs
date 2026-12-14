@@ -25,17 +25,13 @@ export function recordRun(db, at, snapshot, forecasts, schedule, today) {
       JSON.stringify(f.prediction),
       JSON.stringify(f.baseline),
     );
-  const finished = new Map(
-    schedule
-      .filter((m) => ["HOME", "AWAY", "TIE"].includes(m.winner))
-      .map((m) => [m.id, m]),
-  );
+  const matches = new Map(schedule.map(match => [match.id, match]));
   const save = db.prepare("UPDATE forecasts SET result=? WHERE id=?");
   // Grade the probabilities actually issued. Re-reading official finals also picks up stat corrections.
   for (const row of db
     .prepare("SELECT id,home,away,inputs FROM forecasts")
     .iterate()) {
-    const match = finished.get(row.id);
+    const match = matches.get(row.id);
     if (
       !match ||
       match.home?.teamId !== row.home ||
@@ -44,25 +40,26 @@ export function recordRun(db, at, snapshot, forecasts, schedule, today) {
       continue;
     const { categories, dates } = JSON.parse(row.inputs);
     if (dates.end >= today) continue;
-    const final = finalCategories(match, categories);
-    if (final)
-      save.run(
-        JSON.stringify({
-          categories: final,
-          outcome: majority(Object.values(final)),
-        }),
-        row.id,
-      );
+    const final = reportedCategories(match, categories);
+    if (final === undefined) continue;
+    const result = final === null ? null : JSON.stringify({
+      categories: final,
+      outcome: majority(Object.values(final)),
+    });
+    save.run(result, row.id);
   }
 }
 
-export function finalCategories(match, categories) {
+// null withdraws a grade. Missing or incomplete evidence leaves it as recorded.
+export function reportedCategories(match, categories) {
+  if (match.winner === "UNDECIDED") return null;
+  if (!["HOME", "AWAY", "TIE"].includes(match.winner)) return undefined;
   const final = {};
   for (const key of categories) {
     const stat = match.home.cumulativeScore?.scoreByStat?.[statId[key]];
     final[key] = { WIN: "a", LOSS: "b", TIE: "tie" }[stat?.result];
   }
-  return categories.every(k => final[k]) ? final : null;
+  return categories.every(k => final[k]) ? final : undefined;
 }
 
 export function brier(counts, n, actual) {
