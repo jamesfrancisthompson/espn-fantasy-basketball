@@ -63,6 +63,11 @@ test("trade simulations exchange both rosters and reuse draws for every opponent
   });
   assert.equal(absent[0].impact.averageGain, null);
   assert.equal(absent[0].impact.matchups[0].before, null);
+  rows.get("get").availability = 0.4;
+  const [intermittent] = run();
+  assert.ok(intermittent.impact.averageGain > 0.3 && intermittent.impact.averageGain < 0.5);
+  assert.deepEqual(intermittent, run()[0]);
+  delete rows.get("get").availability;
   const reverse = evaluateMoves(
     [{ outgoingId: "get", incomingId: "give", partnerId: "team-b", gain: 1 }],
     rosters.map((team, i) => ({ ...team, players: [players[[1, 0, 2][i]]] })),

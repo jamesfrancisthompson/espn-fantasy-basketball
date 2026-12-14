@@ -30,7 +30,7 @@ export async function fetchRaterPool(year) {
           s.seasonId === Number(year) &&
           s.stats?.[42] === 1,
       );
-      pool.set(String(entry.id), games);
+      pool.set(String(entry.id), { games, injuryStatus: entry.player.injuryStatus });
     }
     if (page.length < limit) return pool;
   }
@@ -40,7 +40,7 @@ export async function fetchRaterPool(year) {
 // scoring periods only when the known event dates agree on a calendar.
 export function applyFantasyStats(players, pool, eventDates) {
   const starts = new Set();
-  for (const games of pool.values()) {
+  for (const { games } of pool.values()) {
     for (const game of games) {
       const day = eventDates.get(game.externalId);
       if (day && Number.isInteger(game.scoringPeriodId))
@@ -50,7 +50,8 @@ export function applyFantasyStats(players, pool, eventDates) {
   const start = starts.size === 1 ? [...starts][0] : null;
   const statIds = [0, 6, 3, 2, 1, 17, 13, 14, 15, 16, 11];
   for (const player of players) {
-    const games = pool.get(player.id);
+    const { games, injuryStatus } = pool.get(player.id) ?? {};
+    if (injuryStatus) player.injuryStatus = injuryStatus;
     if (!games?.length) continue;
     const logs = new Map(player.games.map((line) => [line[0], line]));
     for (const game of games) {

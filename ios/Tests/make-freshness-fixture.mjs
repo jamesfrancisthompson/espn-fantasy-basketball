@@ -17,7 +17,10 @@ const sample = { season, asOf, source, players, raterPlayerIds: players.map(play
 const schedule = { season, asOf, source, start: asOf, end: "2026-12-07", games: [["2026-12-03", "NYK", "BOS"]] };
 const scheduledLeague = {
   teams: { mine: "Web test team" }, ownership: { "6": "mine" },
-  report: { team: "Web test team", at: new Date(Date.now() - 2 * 86400000).toISOString(), proposals: {} },
+  report: {
+    team: "Web test team", at: new Date(Date.now() - 2 * 86400000).toISOString(),
+    proposals: {}, notices: [], evaluation: { pending: 0, metrics: {}, bands: [] },
+  },
 };
 const rookie = { id: "6", name: "Rookie <Six>", team: "", pos: "", games: [] };
 const privateSeason = { ...sample, players: [...players, rookie], scheduledLeague };

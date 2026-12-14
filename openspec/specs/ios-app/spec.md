@@ -53,6 +53,11 @@ The shared web and iOS interface SHALL identify the active roster above each ana
 - **WHEN** the manager opens a snapshot without a scheduled league
 - **THEN** the analysis identifies the example league
 
+#### Scenario: Navigate between analyses
+- **WHEN** the manager switches analyses or returns from a comparison to the player rankings
+- **THEN** the heading shows the active team's name and roster freshness, or a single example-league label for a sample snapshot
+- **AND** returning to the rankings restores the reviewed player and the list filters
+
 #### Scenario: A daily update is missed
 - **WHEN** a current roster reaches 24 hours old while open, on returning to the foreground, or on an offline relaunch
 - **THEN** the analysis shows a stale roster and the original sync time remains available

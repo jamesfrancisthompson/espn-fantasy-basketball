@@ -5,8 +5,11 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { analyze } from "../scripts/scheduled-analysis.mjs";
-import { assignSlots, statId } from "../scripts/league-forecasts.mjs";
+import { assignSlots, comparisonSchedule, statId } from "../scripts/league-forecasts.mjs";
 import { replay } from "../scripts/league-backtest.mjs";
+import { compareScheduledMove } from "../dist/comparison-projections.js";
+import { fantasyRosters } from "../dist/league.js";
+import { weightedPlayerRows } from "../dist/free-agent-ratings.js";
 import { simulateMatchup } from "../dist/matchup-simulation.js";
 
 test("daily league run archives the original forecast, preserves output on failure, then grades the final once", async (t) => {
@@ -143,6 +146,15 @@ test("daily league run archives the original forecast, preserves output on failu
   assert.deepEqual(Object.keys(forecast.predictionsByHalfLife), ["7", "15", "45", "60", "90"]);
   for (const prediction of Object.values(forecast.predictionsByHalfLife)) assert.equal(prediction.trials, 1000);
   assert.equal(first.forecasts[0].input.a.details[0].halfLife, 30);
+  const appLeague = appData.scheduledLeague;
+  const schedule = JSON.parse(readFileSync(join(dir, "schedule.json")));
+  const rosters = fantasyRosters(appLeague.teams, appLeague.ownership, players);
+  for (const [life, prediction] of Object.entries({ ...forecast.predictionsByHalfLife, 30: forecast.prediction })) {
+    const rows = new Map(weightedPlayerRows(players, appData.asOf, Number(life), schedule).map(row => [row.player.id, row]));
+    const preview = compareScheduledMove(first.proposals.freeAgents[0], rosters, rows, appLeague.report, schedule, Number(life));
+    assert.equal(preview.current.before, prediction.outcomes.a / prediction.trials);
+    assert.ok(preview.current.after > preview.current.before);
+  }
   assert.equal(appData.scheduledLeague.report.team, "Club <1>");
   assert.equal(appData.scheduledLeague.ownership["1"], "mine");
   assert.equal(appData.scheduledLeague.ownership["4"], "other");
@@ -150,6 +162,13 @@ test("daily league run archives the original forecast, preserves output on failu
   await assert.rejects(() => run("2026-12-03"), /403/);
   assert.equal(readFileSync(first.seasonPath, "utf8"), savedSeason);
   fail = false;
+  pool[2].player.injuryStatus = "OUT";
+  const injuredRun = await run("2026-12-02");
+  assert.deepEqual(injuredRun.proposals.freeAgents, []);
+  const injuredSeason = JSON.parse(readFileSync(injuredRun.seasonPath));
+  assert.equal(injuredSeason.players.find(p => p.id === "3").injuryStatus, "OUT");
+  pool[2].player.injuryStatus = "ACTIVE";
+  assert.equal((await run("2026-12-02")).proposals.freeAgents.length, 1);
   pool[0].player.ownership = { percentOwned: 95 };
   const protectedRun = await run("2026-12-02");
   assert.deepEqual(protectedRun.proposals.marketProtectedIds, ["1"]);
@@ -225,4 +244,19 @@ test("daily slots accommodate a versatile player without counting an extra bench
       .sort(),
     [1, 2],
   );
+});
+
+test("comparison schedule keeps assigned opponents on each date in home or away order", () => {
+  const match = (period, home, away, winner = "UNDECIDED") =>
+    ({ id: period, matchupPeriodId: period, home: { teamId: home }, away: { teamId: away }, winner });
+  const league = { status: { currentMatchupPeriod: 3 }, teams: [], schedule: [
+    match(2, 1, 2), match(3, 2, 1), match(4, 1, 2), match(5, 2, 1),
+    match(6, 1, -1), match(7, 3, 2), match(8, 1, 5, "HOME"),
+  ], settings: { scheduleSettings: { periodTypeId: 2, matchupPeriods: { 3: [3], 4: [4], 5: [5, 6] } } } };
+  const schedule = { games: [["2026-10-20", "BOS", "NYK"]] };
+  const list = comparisonSchedule(league, schedule, "2026-11-02", 1, "2026-11-03").matchups;
+  assert.deepEqual(list.map(m => [m.current, m.opponentId, m.start, m.end]), [
+    [true, "team-2", "2026-11-02", "2026-11-08"], [false, "team-2", "2026-11-09", "2026-11-15"],
+    [false, "team-2", "2026-11-16", "2026-11-29"],
+  ]);
 });

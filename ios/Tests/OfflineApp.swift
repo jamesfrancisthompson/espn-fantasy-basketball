@@ -57,23 +57,30 @@ struct OfflineApp {
 
         let web = try await openApp()
         try await waitFor("!!courtviewResources.season.scheduledLeague || document.querySelector('#roster-status')?.textContent === 'Example league'", in: web)
-        try await waitFor("[...document.querySelectorAll('.masthead nav button')].map(b=>b.textContent).join('|') === 'Moves|Compare Players|Player Rankings|Matchup Projector|Power Rankings' && !document.querySelector('h1, .brand, .masthead nav details') && document.querySelector('[name=move-mode]:checked').value === 'agents'", in: web)
+        try await waitFor("[...document.querySelectorAll('.masthead nav button')].map(b=>b.getAttribute('aria-label')).join('|') === 'Moves|Compare Players|Player Rankings|Matchup Projector|Power Rankings' && document.querySelector('h1').textContent === 'Moves' && document.querySelector('[name=move-mode]:checked').value === 'agents'", in: web)
         for page in ["agents", "trades"] {
             _ = try await web.evaluateJavaScript("document.querySelector('[name=move-mode][value=\(page)]').click()")
             let result = try await web.evaluateJavaScript("""
                 (() => {
-                    const move = document.querySelector('.move');
-                    if (document.querySelector('h1, .brand') ||
+                    document.querySelector('[data-action=more-moves]')?.click();
+                    const move = document.querySelector('#move-list .move:last-child');
+                    if (document.querySelector('h1').textContent !== 'Moves' ||
                         document.querySelector('[name=move-mode]:checked').value !== '\(page)' ||
                         document.querySelector('.portrait') ||
                         document.documentElement.scrollWidth > innerWidth) return false;
+                    if (!courtviewResources.season.scheduledLeague &&
+                        document.querySelector('.tool-title p')?.textContent !== 'Example league') return false;
+                    if ('\(page)' === 'trades' &&
+                        !document.querySelector('details.explain p')?.textContent.includes('availability-adjusted')) return false;
                     if (!move) return !!document.querySelector('.empty');
                     const players = [...move.querySelectorAll('.move-player strong')].map(el => el.textContent);
                     if (move.querySelector('summary') || !move.querySelector('button.move-grid')) return false;
+                    const pair = move.querySelector('button');
+                    window.reviewedMove = { outgoing:pair.dataset.outgoing, incoming:pair.dataset.compare };
                     move.querySelector('.incoming strong').click();
                     const detail = document.querySelector('.move-detail');
                     if (!detail || !detail.innerText.includes('You get') ||
-                        !detail.querySelector('.trade-odds caption').textContent.includes('category') ||
+                        !detail.querySelector('.category-strength caption').textContent.includes('category') ||
                         detail.querySelectorAll('.trade-odds tbody tr').length < 1 ||
                         !document.querySelector('.comparison-table + .move-detail')) return false;
                     return players.every((name, i) =>
@@ -81,9 +88,12 @@ struct OfflineApp {
                 })()
                 """)
             guard result as? Bool == true else { throw CheckFailed(message: "Paired recommendation: \(page)") }
-            _ = try await web.evaluateJavaScript("document.querySelector('nav > button').click()")
+            _ = try await web.evaluateJavaScript("document.querySelector('[data-action=return-to-list]')?.click()")
             try await waitFor("document.querySelector('[name=move-mode]:checked').value === '\(page)'", in: web)
+            try await waitFor("!document.querySelector('.move') || (document.activeElement.dataset.outgoing === reviewedMove.outgoing && document.activeElement.dataset.compare === reviewedMove.incoming)", in: web)
         }
+        _ = try await web.evaluateJavaScript("window.scrollTo(0, document.body.scrollHeight)")
+        try await waitFor("document.querySelector('nav').getBoundingClientRect().bottom === innerHeight && document.querySelector('footer').getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top", in: web)
         _ = try await web.evaluateJavaScript("""
             const chooseLife = value => {
                 const select = document.querySelector('#half-life');
@@ -122,10 +132,11 @@ struct OfflineApp {
                 (() => {
                     document.querySelector('.masthead [data-page=\(page)]').click();
                     const current = document.querySelector('.masthead [aria-current="page"]');
-                    return current.innerText === '\(title)' &&
-                        document.querySelector('main').getAttribute('aria-label') === current.innerText &&
-                        document.title === current.innerText + ' · Courtview' &&
-                        !document.querySelector('main h1, main nav') &&
+                    const title = current.getAttribute('aria-label');
+                    return title === '\(title)' && document.querySelector('h1').textContent === title &&
+                        (!!courtviewResources.season.scheduledLeague || document.querySelector('.tool-title p').textContent === 'Example league') &&
+                        document.querySelector('main').getAttribute('aria-label') === title &&
+                        document.title === title + ' · Courtview' &&
                         document.documentElement.scrollWidth <= innerWidth &&
                         ('\(page)' !== 'teams' || !!document.querySelector('.standings-table .mine-row'));
                 })()
@@ -138,7 +149,7 @@ struct OfflineApp {
             const { keys } = await import('courtview/model.js');
             const season = courtviewResources.season;
             const pool = season.raterPlayerIds ? new Set(season.raterPlayerIds) : null;
-            const ratings = freeAgentRatings(season.players, season.asOf, 30, keys.filter(k => k !== 'tov'), pool, 0);
+            const ratings = freeAgentRatings(season.players, season.asOf, 30, keys.filter(k => k !== 'tov'), pool, 0, [], courtviewResources.schedule);
             document.querySelector('.masthead [data-page=rankings]').click();
             const table = [...document.querySelectorAll('.list-table tbody tr')];
             if (!table.length || table.length !== Math.min(25, ratings.length)) throw Error('Ranker page size');
@@ -146,7 +157,8 @@ struct OfflineApp {
                 const r = ratings[i];
                 if (tr.querySelector('[data-compare]').dataset.compare !== r.player.id ||
                     tr.cells[0].textContent !== '#' + r.rank || tr.cells[2].textContent !== String(r.gp) ||
-                    tr.cells[3].textContent !== r.score.toFixed(2)) throw Error('Projected ranking mismatch');
+                    tr.cells[3].textContent !== r.score.toFixed(2) ||
+                    tr.cells[4].textContent !== Math.round(100 * r.availability) + '%') throw Error('Projected ranking mismatch');
             });
             table[0].querySelector('[data-compare]').click();
             const card = document.querySelectorAll('.comparison-player')[1];
@@ -172,6 +184,75 @@ struct OfflineApp {
             """, arguments: [:], in: nil, contentWorld: .page)
 
         try await waitFor("!document.querySelector('[data-page=roster],[data-owner]')", in: web)
+        web.setFrameSize(NSSize(width: 320, height: 800))
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('nav [data-page=teams]').click();
+            const sort = document.querySelector('#team-sort');
+            const category = sort.options[sort.options.length-1];
+            sort.value = category.value;
+            sort.dispatchEvent(new Event('change', {bubbles:true}));
+            const standings = document.querySelector('.standings-table');
+            const region = standings.parentElement;
+            if (document.getElementById('team-sort').getBoundingClientRect().height < 44 ||
+                standings.rows[0].cells[1].title !== category.textContent ||
+                standings.rows[1].cells[1].getBoundingClientRect().right > innerWidth ||
+                document.activeElement.id !== 'team-sort') throw Error('Sorted category outside phone view');
+            region.scrollLeft = region.scrollWidth;
+            if (Math.abs(standings.rows[1].cells[0].getBoundingClientRect().left - region.getBoundingClientRect().left) > 1)
+                throw Error('Team label lost when scrolling across categories');
+            """)
+        _ = try await web.evaluateJavaScript("""
+            document.querySelector('nav [data-page=rankings]').click();
+            const rankedRows = () => [...document.querySelectorAll('.list-table tbody tr')];
+            const setFilter = (id, value, event) => {
+                const el = document.getElementById(id);
+                el.value = value;
+                el.dispatchEvent(new Event(event, {bubbles:true}));
+            };
+            const first = rankedRows()[0];
+            const owner = first.cells[5].textContent;
+            const mine = courtviewResources.season.scheduledLeague?.teams.mine ?? 'My roster';
+            const group = owner === mine ? 'mine' : owner === 'Free agent' ? 'free' : 'opponents';
+            for (const row of rankedRows()) {
+                const rect = row.querySelector('button').getBoundingClientRect();
+                if (rect.left < 0 || rect.right > innerWidth || rect.height < 44 ||
+                    !row.innerText.includes(row.cells[5].textContent) ||
+                    !row.innerText.includes(row.cells[2].textContent + ' games') ||
+                    !row.innerText.includes('Est. availability ' + row.cells[4].textContent))
+                    throw Error('Ranked player details or action missing at phone width');
+            }
+            if (document.querySelector('.list-table').getBoundingClientRect().right > innerWidth)
+                throw Error('Rankings require horizontal scrolling');
+            setFilter('roster-filter', group, 'change');
+            const matched = rankedRows();
+            if (!matched.length || matched[0].cells[0].textContent !== first.cells[0].textContent ||
+                matched.some(row => {
+                    const label = row.cells[5].textContent;
+                    return group === 'opponents' ? [mine, 'Free agent'].includes(label) : label !== owner;
+                })) throw Error('Ownership filter changed ranks or included the wrong roster');
+            const sample = first.querySelector('.rank-name').textContent.replace(/^Compare /, '').trim();
+            setFilter('list-search', sample, 'input');
+            if (!rankedRows().length || rankedRows()[0].cells[0].textContent !== first.cells[0].textContent)
+                throw Error('Combined player search');
+            rankedRows()[0].querySelector('button').click();
+            document.querySelector('nav [data-page=rankings]').click();
+            if (document.querySelector('#roster-filter').value !== group ||
+                document.querySelector('#list-search').value !== sample ||
+                document.activeElement !== rankedRows()[0].querySelector('button')) throw Error('Return to filtered rankings');
+            setFilter('list-search', 'no-such-ranked-player', 'input');
+            if (rankedRows().length || document.querySelector('#rank-count').textContent !== '0 players')
+                throw Error('Empty rankings search');
+            document.querySelector('[data-action=clear-list]').click();
+            if (document.activeElement.id !== 'list-search' || document.querySelector('#roster-filter').value !== 'all' ||
+                document.querySelector('#list-search').value !== '') throw Error('Clear list filters');
+            document.querySelector('[data-step="1"]')?.click();
+            const rangeBeforeReview = document.querySelector('#rank-count').textContent;
+            const reviewed = rankedRows().at(-1).querySelector('button').dataset.compare;
+            rankedRows().at(-1).querySelector('button').click();
+            history.back();
+            """)
+        try await waitFor("location.hash === '#rankings' && document.activeElement.dataset.compare === reviewed && document.querySelector('#rank-count').textContent === rangeBeforeReview", in: web)
+        web.setFrameSize(NSSize(width: 390, height: 800))
         _ = try await web.evaluateJavaScript("""
             document.querySelector('[data-action=data]').click();
             const input = document.querySelector('#data-file');
@@ -244,18 +325,27 @@ struct OfflineApp {
 
         func checkRosterCoverage(in view: WKWebView, team: String) async throws {
             _ = try await view.callAsyncJavaScript("""
-                document.querySelector('[data-page=teams]').click();
+                document.querySelector('nav [data-page=teams]').click();
                 document.querySelector('.roster-coverage summary').click();
                 if (document.querySelector('.roster-coverage li').textContent !== 'Rookie <Six> · ' + team)
                     throw Error('Missing rostered player or team');
-                document.querySelector('[data-page=compare]').click();
+                document.querySelector('nav [data-page=compare]').click();
                 document.querySelector('[data-pick=a]').click();
-                const rookie = [...document.querySelectorAll('[data-choice]')].find(el => el.querySelector('b').textContent === 'Rookie <Six>');
-                if (!rookie?.textContent.includes('Your roster · No game logs') || !rookie.textContent.includes('Unranked'))
-                    throw Error('Missing ownership or history label');
+                const search = document.querySelector('#pick-search');
+                search.value = 'Rookie';
+                search.dispatchEvent(new Event('input', {bubbles: true}));
+                const choices = document.querySelectorAll('[data-choice]');
+                const rookie = choices[0];
+                if (choices.length !== 1 || rookie.querySelector('b').textContent !== 'Rookie <Six>' ||
+                    !rookie.textContent.includes('Your roster · No game logs') || !rookie.textContent.includes('Unranked'))
+                    throw Error('Missing player, ownership or history label in search');
                 rookie.click();
-                if (![...document.querySelectorAll('.comparison-table tbody tr')].every(row => row.cells[1].textContent === '—'))
-                    throw Error('Unexpected stats for a player without games');
+                const header = document.querySelector('[data-pick=a]');
+                const rows = [...document.querySelectorAll('.comparison-table tbody tr')];
+                if (header.querySelector('span').textContent !== 'Rookie <Six>' ||
+                    header.querySelector('small').textContent !== 'Unranked' ||
+                    !rows.length || !rows.every(row => row.cells[1].textContent === '—'))
+                    throw Error('Incorrect comparison for a player without games');
                 """, arguments: ["team": team], in: nil, contentWorld: .page)
         }
         try await checkRosterCoverage(in: offline, team: "Fixture team")
@@ -263,8 +353,13 @@ struct OfflineApp {
             let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
             browser.load(URLRequest(url: siteURL))
             try await waitFor("document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Web test team')", in: browser)
-            _ = try await browser.evaluateJavaScript("document.querySelector('[data-page=rankings]').click()")
-            try await waitFor("document.querySelector('.list-table') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: browser)
+            for (page, title) in screens {
+                _ = try await browser.evaluateJavaScript("document.querySelector('nav [data-page=\(page)]').click()")
+                try await waitFor("document.querySelector('h1').textContent === '\(title)' && document.querySelector('.tool-title p').textContent === 'Web test team · Stale roster'", in: browser)
+                if page == "rankings" {
+                    try await waitFor("!!document.querySelector('.list-table tbody [data-compare]')", in: browser)
+                }
+            }
             try await checkRosterCoverage(in: browser, team: "Web test team")
         }
         if CommandLine.arguments.count > 2 {
@@ -294,10 +389,26 @@ struct OfflineApp {
                     if (expected.length) {
                         document.querySelector('.move button').click();
                         const detail = document.querySelector('.comparison-table + .move-detail');
-                        const categories = detail?.querySelectorAll('.trade-odds:first-of-type tbody tr');
+                        const categories = detail?.querySelectorAll('.category-strength tbody tr');
                         if (categories?.length !== 9 || !detail.innerText.includes('Your power rank') ||
                             !detail.innerText.includes(mode === 'agents' ? 'Add/drop impact' : 'Trade impact'))
                             throw Error('Scheduled proposal detail');
+                        if (expectedLeague.comparisonSchedule && (!detail.innerText.includes('Current matchup win probability') ||
+                            !detail.innerText.includes('Category improvement across the schedule')))
+                            throw Error('Missing replacement projections');
+                        const current = detail.querySelector('.current-projection tbody tr');
+                        if (current) {
+                            const f = expectedLeague.forecast;
+                            const win = f.prediction.outcomes[f.home === expectedLeague.teamId ? 'a' : 'b'];
+                            if (current.cells[0].textContent !== (100 * (win / f.prediction.trials)).toFixed(1) + '%')
+                                throw Error('Comparison must start from the Matchup forecast');
+                            if (expectedLeague.comparisonSchedule.effective > f.dates.end &&
+                                current.cells[0].textContent !== current.cells[1].textContent)
+                                throw Error('Move changed a locked matchup');
+                        }
+                        const categoryRows = detail.querySelectorAll('.schedule-projection tbody tr');
+                        if (categoryRows.length && categoryRows.length !== expectedLeague.tradeContext.categories.length)
+                            throw Error('Missing schedule categories');
                         if (document.documentElement.scrollWidth > innerWidth) throw Error('Proposal exceeds viewport');
                         document.querySelector('nav > button').click();
                     }
@@ -305,8 +416,16 @@ struct OfflineApp {
                 document.querySelector('[data-page=projector]').click();
                 if (!document.querySelector('main').innerText.includes('Forecast backtesting') || document.querySelector('iframe'))
                     throw Error('Expected in-app forecast and backtest');
-                document.querySelector('[data-action=toggle-matchup]').click();
-                document.querySelector('[data-action=toggle-matchup]').click();
+                document.querySelector('[data-matchup-view=custom]').click();
+                if (!document.querySelector('[data-matchup-view=custom][aria-pressed=true]') ||
+                    document.querySelector('.forecast-summary')) throw Error('Switch to custom matchup');
+                document.querySelector('[data-matchup-view=league]').click();
+                if (expectedLeague.forecast) {
+                    const f = expectedLeague.forecast;
+                    const win = f.prediction.outcomes[f.home === expectedLeague.teamId ? 'a' : 'b'];
+                    if (document.querySelector('.forecast-odds .outcome-win dd').textContent !==
+                        (100 * (win / f.prediction.trials)).toFixed(1) + '%') throw Error('Headline forecast perspective');
+                }
                 document.querySelector('[data-page=teams]').click();
                 if (!document.querySelector('.standings-table .mine-row')) throw Error('Synced league standings');
                 """)
@@ -333,7 +452,7 @@ struct OfflineApp {
                     const detail = document.querySelector('.move-detail');
                     const names = [...detail.querySelectorAll('p:first-of-type strong')].slice(0, 2).map(el => el.textContent);
                     if (names[0] !== drop.name || names[1] !== incoming.name || !detail.innerText.includes('Add/drop impact') ||
-                        detail.querySelectorAll('table:first-of-type tbody tr').length !== 9)
+                        detail.querySelectorAll('.category-strength tbody tr').length !== 9)
                         throw Error('Manual unlisted pair, roster player on right');
                     const opponent = choices.find(p => ownership[p.id]?.startsWith('team-'));
                     if (opponent) {
@@ -348,6 +467,6 @@ struct OfflineApp {
                 }
                 """, arguments: ["season": season], in: nil, contentWorld: .page)
         }
-        print("Passed paired suggestions, offline screens, hosted refresh, roster freshness and cache reuse.")
+        print("Passed paired suggestions, ranked player browsing, offline screens, read-only rosters, import priority, hosted refresh, roster freshness, failure recovery and cache reuse.")
     }
 }

@@ -58,13 +58,17 @@ export function playerWindowRows(players, end, days) {
   return rows;
 }
 
+export function expectedContribution(row, key) {
+  return (row.totals[key] ?? row.attempts[key]) * (row.availability ?? 1);
+}
+
 export function rankWindowRows(windowRows, selected, playerPool) {
   const rows = windowRows
     .filter((row) => !playerPool || playerPool.has(row.player.id))
     .map((row) => ({ ...row, z: {}, score: 0 }));
   const shooting = { fgm: 0, fga: 0, ftm: 0, fta: 0 };
   for (const row of rows) {
-    for (const key of Object.keys(shooting)) shooting[key] += row.attempts[key];
+    for (const key of Object.keys(shooting)) shooting[key] += expectedContribution(row, key);
   }
   if (rows.length < 2) {
     for (const row of rows) {
@@ -85,17 +89,17 @@ export function rankWindowRows(windowRows, selected, playerPool) {
       // average players. A player with no attempts has zero impact.
       const referenceAttempts = (8 * shooting[attempted]) / rows.length;
       differences = rows.map((row) => {
-        const attempts = row.attempts[attempted];
+        const attempts = expectedContribution(row, attempted);
         return attempts
-          ? (row.attempts[made] - attempts * poolRate) /
+          ? (expectedContribution(row, made) - attempts * poolRate) /
               (referenceAttempts + attempts)
           : 0;
       });
     } else {
       const mean =
-        rows.reduce((sum, row) => sum + row.totals[key], 0) / rows.length;
+        rows.reduce((sum, row) => sum + expectedContribution(row, key), 0) / rows.length;
       differences = rows.map(
-        (row) => (row.totals[key] - mean) * (key === "tov" ? -1 : 1),
+        (row) => (expectedContribution(row, key) - mean) * (key === "tov" ? -1 : 1),
       );
     }
     const scale = Math.sqrt(
@@ -107,11 +111,14 @@ export function rankWindowRows(windowRows, selected, playerPool) {
     });
   }
   rows.sort(
-    (a, b) => b.score - a.score || a.player.name.localeCompare(b.player.name),
+    (a, b) =>
+      Number(a.availability === 0) - Number(b.availability === 0) ||
+      b.score - a.score || a.player.name.localeCompare(b.player.name),
   );
   rows.forEach((row, i) => {
     row.rank =
-      i && Math.abs(row.score - rows[i - 1].score) < 1e-10
+      i && (row.availability === 0) === (rows[i - 1].availability === 0) &&
+        Math.abs(row.score - rows[i - 1].score) < 1e-10
         ? rows[i - 1].rank
         : i + 1;
   });
