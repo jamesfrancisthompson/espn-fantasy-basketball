@@ -1,11 +1,15 @@
 import { validDate, validateData } from "./model.js";
 import { usableSchedule } from "./league.js";
 
+function rosterSyncTime(report) {
+  const at = report?.at;
+  const hasTimeZone = typeof at === "string" && /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(at);
+  return hasTimeZone && validDate(at.slice(0, 10)) ? Date.parse(at) : NaN;
+}
+
 export function rosterFreshness(report, now = Date.now()) {
   if (!report) return { label: "Example league" };
-  const at = report.at;
-  const hasTimeZone = typeof at === "string" && /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(at);
-  const syncedAt = hasTimeZone && validDate(at.slice(0, 10)) ? Date.parse(at) : NaN;
+  const syncedAt = rosterSyncTime(report);
   if (!Number.isFinite(syncedAt)) return { label: "Roster freshness unknown" };
   if (syncedAt > now) return { label: "Roster freshness unknown", syncedAt, nextChange: syncedAt };
   const expires = syncedAt + 24 * 60 * 60 * 1000;
@@ -22,7 +26,7 @@ export function feedDirectory(value) {
   return url.href;
 }
 
-export function validatePair(season, schedule, previous) {
+export function validatePair(season, schedule, previous, { sameFeed = false } = {}) {
   validateData(season);
   if (!usableSchedule(schedule, season.season) || !validDate(schedule.asOf) ||
       schedule.start > schedule.end || typeof schedule.source !== "string" ||
@@ -36,6 +40,12 @@ export function validatePair(season, schedule, previous) {
   if (season.asOf < previous.season.asOf ||
       (season.season === previous.season.season && schedule.asOf < previous.schedule.asOf))
     throw Error("The host has older data than this device.");
+  if (sameFeed && season.season === previous.season.season) {
+    const previousSync = rosterSyncTime(previous.season.scheduledLeague?.report);
+    const nextSync = rosterSyncTime(season.scheduledLeague?.report);
+    if (previousSync <= Date.now() && nextSync < previousSync)
+      throw Error("The host returned an older league roster.");
+  }
 }
 export async function downloadPair(url, previous) {
   const signal = AbortSignal.timeout(30000);
@@ -46,6 +56,6 @@ export async function downloadPair(url, previous) {
     if (!response.ok) throw Error(name + ".json returned HTTP " + response.status + ".");
     return response.json();
   }));
-  validatePair(season, schedule, previous);
+  validatePair(season, schedule, previous, { sameFeed: previous.url === url });
   return { url, checked: Date.now(), season, schedule };
 }

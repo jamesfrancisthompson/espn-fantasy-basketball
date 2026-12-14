@@ -21,11 +21,13 @@ struct OfflineApp {
                 if (localStorage.getItem('verifyOffline')) throw Error('Offline');
                 const season = { ...courtviewResources.season, source: 'Hosted verification' };
                 if (window.rosterTime) season.scheduledLeague = {
-                    teams: {mine: 'Fixture team'}, ownership: {},
-                    report: {team: 'Fixture team', at: window.rosterTime, proposals: {}}
+                    teams: {mine: window.fixtureTeam || 'Fixture team'}, ownership: {},
+                    report: {team: window.fixtureTeam || 'Fixture team', at: window.rosterTime, proposals: {}}
                 };
-                if (String(url) === 'https://feed.test/data/season.json') return Response.json(season);
-                if (String(url) === 'https://feed.test/data/schedule.json')
+                if (!['https://feed.test/data/', 'https://feed.test/alternate/'].includes(new URL('.', url).href))
+                    throw Error('Unexpected directory');
+                if (new URL(url).pathname.endsWith('/season.json')) return Response.json(season);
+                if (new URL(url).pathname.endsWith('/schedule.json'))
                     return Response.json(window.badFixtures ? {} : courtviewResources.schedule);
                 throw new Error('Unexpected request');
             };
@@ -315,10 +317,29 @@ struct OfflineApp {
             document.querySelector('[data-action=refresh-feed]').click();
             """)
         try await waitFor("feedRequests === previousRequests + 2 && document.querySelector('#feed-status').textContent.includes('Last checked') && document.querySelector('#roster-status').textContent === 'Stale roster'", in: cached)
+        _ = try await cached.evaluateJavaScript("""
+            window.fixtureTeam = 'Delayed roster';
+            window.rosterTime = new Date(synced - 3600000).toISOString();
+            document.querySelector('[data-action=refresh-feed]').click();
+            """)
+        try await waitFor("document.querySelector('#feed-status').textContent.includes('older league roster') && document.querySelector('.tool-title p').textContent === 'Fixture team · Stale roster'", in: cached)
         _ = try await cached.evaluateJavaScript("localStorage.setItem('verifyOffline', '1')")
         let offline = try await openApp()
-        try await waitFor("feedRequests > 0 && document.querySelector('#roster-status')?.textContent === 'Stale roster' && document.querySelector('footer').textContent.includes('Fixture team')", in: offline)
+        try await waitFor("feedRequests > 0 && document.querySelector('.tool-title p')?.textContent === 'Fixture team · Stale roster'", in: offline)
         _ = try await offline.evaluateJavaScript("localStorage.removeItem('verifyOffline')")
+        _ = try await cached.evaluateJavaScript("""
+            window.fixtureTeam = 'Updated roster';
+            window.rosterTime = new Date(synced + 3600000).toISOString();
+            document.querySelector('[data-action=refresh-feed]').click();
+            """)
+        try await waitFor("document.querySelector('.tool-title p').textContent === 'Updated roster · Current roster'", in: cached)
+        _ = try await cached.evaluateJavaScript("""
+            window.fixtureTeam = 'Alternate roster';
+            window.rosterTime = new Date(synced - 3600000).toISOString();
+            document.querySelector('#feed-url').value = 'https://feed.test/alternate/';
+            document.querySelector('[data-action=refresh-feed]').click();
+            """)
+        try await waitFor("document.querySelector('.tool-title p').textContent === 'Alternate roster · Stale roster'", in: cached)
 
         if let site = ProcessInfo.processInfo.environment["COURTVIEW_TEST_SITE"], let siteURL = URL(string: site) {
             let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
@@ -331,6 +352,22 @@ struct OfflineApp {
                     try await waitFor("!!document.querySelector('.list-table tbody [data-compare]')", in: browser)
                 }
             }
+            _ = try await browser.callAsyncJavaScript("""
+                const pair = await (await fetch('./snapshot.json')).json();
+                const report = pair.season.scheduledLeague.report;
+                const initial = Date.parse(report.at);
+                Object.defineProperty(document, 'hidden', { value: false });
+                window.refreshRoster = (syncedAt, team) => {
+                    report.at = new Date(syncedAt).toISOString();
+                    report.team = team;
+                    window.fetch = async () => Response.json(pair);
+                    document.dispatchEvent(new Event('visibilitychange'));
+                };
+                window.refreshRoster(initial - 3600000, 'Delayed web roster');
+                """, arguments: [:], in: nil, contentWorld: .page)
+            try await waitFor("document.querySelector('#notice').textContent.includes('Refresh unavailable') && document.querySelector('.tool-title p').textContent === 'Web test team · Stale roster'", in: browser)
+            _ = try await browser.evaluateJavaScript("refreshRoster(Date.now() - 3600000, 'Updated web roster')")
+            try await waitFor("document.querySelector('.tool-title p').textContent === 'Updated web roster · Current roster'", in: browser)
         }
         if CommandLine.arguments.count > 2 {
             let season = try String(contentsOfFile: CommandLine.arguments[2], encoding: .utf8)

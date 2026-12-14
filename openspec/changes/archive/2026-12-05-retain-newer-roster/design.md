@@ -1,0 +1,1 @@
+Use the same zoned timestamp parser as the roster freshness label. Compare instants within one feed and season. A future timestamp on the existing roster cannot establish its age. Feeds without comparable timestamps retain the existing game-log and fixture date checks. Switching the hosted directory starts a new roster comparison.
