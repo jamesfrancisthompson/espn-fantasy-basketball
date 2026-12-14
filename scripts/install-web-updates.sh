@@ -22,8 +22,9 @@ if [ ! -L "$host/web-previous" ]; then ln -s "$host/app" "$host/web-previous"; f
 
 # Preserve the site's existing working directory, label and KeepAlive settings.
 cp "$agents/$site.plist" "$stage/$site.plist"
-plutil -replace ProgramArguments.0 -string /bin/sh "$stage/$site.plist"
-plutil -replace ProgramArguments.1 -string "$host/bin/start-web.sh" "$stage/$site.plist"
+plutil -replace ProgramArguments -xml '<array/>' "$stage/$site.plist"
+plutil -insert ProgramArguments.0 -string /bin/sh "$stage/$site.plist"
+plutil -insert ProgramArguments.1 -string "$host/bin/start-web.sh" "$stage/$site.plist"
 agent="$stage/$updates.plist"
 plutil -create xml1 "$agent"
 plutil -insert Label -string "$updates" "$agent"
