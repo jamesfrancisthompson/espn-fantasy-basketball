@@ -60,3 +60,14 @@ Courtview SHALL serve the existing mobile interface and the latest completed pri
 #### Scenario: Change the half-life for a live matchup
 - WHEN the manager adjusts Half-life for a published matchup
 - THEN the remaining-game forecast uses that half-life and ESPN’s recorded scores stay fixed. The scheduled job archives its issued 30-day forecast with sufficient inputs to replay it.
+
+### Requirement: Deploy web features from main
+While the Mac is online and the user is logged in, the private web host SHALL check the project's main branch at login and every five minutes. It SHALL test each new revision and its private web routes before activation, retain the working release on failure, and keep league data and access settings outside releases.
+
+#### Scenario: A web change reaches main
+- WHEN a new main revision passes its tests and web checks
+- THEN the Mac serves that revision at the existing private address, and a release-aware open page reloads on its next foreground or five-minute check.
+
+#### Scenario: An update fails
+- WHEN fetching, testing, or starting a release fails
+- THEN the previous working release remains available or is restored and the scheduler retries. An unchanged healthy release requires no restart.
