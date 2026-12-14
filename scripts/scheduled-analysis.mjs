@@ -37,6 +37,7 @@ import {
   buildForecasts,
   transactionDates,
   tradeContext,
+  comparisonSchedule,
 } from "./league-forecasts.mjs";
 import { comparePowerForecasts } from "./power-ranking-evaluation.mjs";
 import { initArchive, recordRun, backtest } from "./league-backtest.mjs";
@@ -102,7 +103,7 @@ export async function analyze({
   const names = Object.fromEntries(
     [...index.teams].map(([id, t]) => [id, teamName(t)]),
   );
-  const { dates, period } = transactionDates(transactionLeague, schedule);
+  const { start, dates, period } = transactionDates(transactionLeague, schedule);
   const periodDays = dates
     ? Math.round((Date.parse(dates.end) - Date.parse(dates.start)) / 86400000) +
       1
@@ -127,12 +128,17 @@ export async function analyze({
   );
   const forecast = forecasts.find(f => f.home === teamId || f.away === teamId);
   const predictionsByHalfLife = {};
+  const startsByHalfLife = {};
   if (forecast) {
+    startsByHalfLife[halfLifeDays] = forecast.starts;
     for (const life of halfLifeOptions) {
       if (life === halfLifeDays) continue;
       const variant = buildForecasts(league, season, schedule, today, life, teamId)
         .forecasts.find(f => f.id === forecast.id);
-      if (variant) predictionsByHalfLife[life] = variant.prediction;
+      if (variant) {
+        predictionsByHalfLife[life] = variant.prediction;
+        startsByHalfLife[life] = variant.starts;
+      }
     }
   }
   const ownership = Object.fromEntries(index.owners);
@@ -213,6 +219,7 @@ export async function analyze({
       asOf: season.asOf,
       proposals,
       tradeContext: context,
+      comparisonSchedule: comparisonSchedule(league, schedule, today, teamId, start, forecast, startsByHalfLife),
       notices,
       evaluation,
       standings: standings.map(({ powerRank, name, ranks, scores }) => ({

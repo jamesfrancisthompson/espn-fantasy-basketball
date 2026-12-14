@@ -51,3 +51,4 @@ else
   launchctl bootstrap "$domain" "$agent"
 fi
 "$ts" serve --bg --http=8789 http://127.0.0.1:19880
+sh scripts/install-web-updates.sh

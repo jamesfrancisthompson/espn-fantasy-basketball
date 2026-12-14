@@ -11,7 +11,7 @@ The app SHALL open to a Roster moves screen with a Free Agents / Trades selector
 
 #### Scenario: Adjust rankings from the tool ribbon
 - WHEN a manager opens the moves screen
-- THEN the visible header contains the navigation tools and independent Half-life and Rank by dropdowns. The screen omits the app wordmark and moves title. Half-life and nonempty category selections update the recommendations and persist across modes.
+- THEN the visible header identifies the tool and league, provides access to Data Manager, and offers independent Half-life and Rank by dropdowns. Half-life and nonempty category selections update the recommendations and persist across modes.
 
 #### Scenario: Choose a half-life on a phone
 - WHEN the manager chooses a half-life from the ribbon
@@ -19,11 +19,11 @@ The app SHALL open to a Roster moves screen with a Free Agents / Trades selector
 
 #### Scenario: Switch modes and return from a comparison
 - WHEN a manager switches to Trades, inspects a pair, and returns to Moves
-- THEN the Trades mode is selected with the same half-life and categories. Existing links to either mode and browser history SHALL select the corresponding mode.
+- THEN the Trades mode is selected with the same half-life and categories. Returning from a proposal through its back control, Moves or browser Back reveals and focuses that pair if still available, including pairs past the first batch. Existing links to either mode and browser history SHALL select the corresponding mode.
 
 #### Scenario: Navigate directly to an analysis tool
 - WHEN a manager uses the main navigation
-- THEN the ribbon offers Moves, Compare Players, Player Rankings, Matchup Projector and Power Rankings in that order. The active ribbon item serves as the page title. The analysis starts below the ribbon and filters without a duplicate visible title or a secondary navigation row. The game-log date in the footer opens Data Manager.
+- THEN the five destinations remain in order, with the current destination marked and its full title shown above the analysis. Phones provide a persistent bottom bar with short text labels. Wider screens use a top navigation bar. Content and keyboard focus remain reachable above the phone bar. The game-log date opens Data Manager.
 
 ### Requirement: Rank players with a shared half-life
 Every analysis tool SHALL share one persisted Half-life setting, defaulting to 30 calendar days. The choices are 7, 15, 30, 45, 60 and 90 days. Player averages SHALL use every recorded appearance this season, weighted by 2 raised to the negative age in days divided by the half-life. Counting averages divide weighted totals by the sum of game weights. Shooting percentages divide weighted makes by weighted attempts.
@@ -31,6 +31,16 @@ Every analysis tool SHALL share one persisted Half-life setting, defaulting to 3
 #### Scenario: Follow a ranked player
 - WHEN a manager changes Half-life and follows a player into Compare Players
 - THEN the ranking, proposal and comparison use the same weighted per-game categories and rating. A player with five season appearances stays eligible through an absence.
+
+#### Scenario: Browse rankings on a phone
+- WHEN a manager scans Player Rankings at a viewport width of 320 pixels or wider
+- THEN rank, player name, NBA team, position, injury designation when applicable, ownership, season games, projected rating and estimated availability are visible without horizontal scrolling. The player name opens Compare Players. Wider layouts align the metrics in columns.
+
+#### Scenario: Narrow and review the ranked list
+- WHEN a manager searches by player name or NBA team and selects all players, their roster, free agents or opponents
+- THEN the matching players keep their overall ranks. The list shows its result range, starts on the first page after a filter change, and offers a way to clear the list filters from an empty result.
+- WHEN a manager opens a player and returns via the comparison’s back control, Player Rankings or browser Back
+- THEN the list retains its search, ownership filter and page, and returns focus to the reviewed player when still present. An updated player pool limits the page to the available results.
 
 #### Scenario: A manager punts turnovers
 - WHEN the manager deselects TO

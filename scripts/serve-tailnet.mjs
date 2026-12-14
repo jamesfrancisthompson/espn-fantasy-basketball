@@ -21,7 +21,7 @@ async function snapshot(privateDir, suffix) {
   throw Error("No completed league snapshot.");
 }
 
-export function courtviewServer(config, privateDir, root = appRoot) {
+export function courtviewServer(config, privateDir, root = appRoot, revision = "") {
   if (!config.login || !/^\d+$/.test(config.leagueId) || !/^\d+$/.test(config.teamId)) throw Error("Invalid private site settings.");
   const suffix = "-" + config.leagueId + "-" + config.teamId;
   return createServer(async (req, res) => {
@@ -39,7 +39,12 @@ export function courtviewServer(config, privateDir, root = appRoot) {
         type = "application/json";
       } else if (req.url === "/") {
         const html = await readFile(join(root, "ios/Courtview/Interface.html"), "utf8");
-        body = html.replace("</head>", '<link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"></head>');
+        let releaseScript = "";
+        if (/^[a-f0-9]{40}$/.test(revision)) {
+          res.setHeader("X-Courtview-Revision", revision);
+          releaseScript = `<script type="module" src="/web-release.js" data-revision="${revision}"></script>`;
+        }
+        body = html.replace("</head>", releaseScript + '<link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"></head>');
         type = "text/html; charset=utf-8";
       } else if (req.url === "/apple-touch-icon.png") {
         body = await readFile(join(root, "ios/Courtview/Assets.xcassets/AppIcon.appiconset/Courtview.png"));
@@ -62,5 +67,5 @@ export function courtviewServer(config, privateDir, root = appRoot) {
 
 if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   const config = JSON.parse(await readFile("tailnet-site.json", "utf8"));
-  courtviewServer(config, resolve("private")).listen(19880, "127.0.0.1");
+  courtviewServer(config, resolve("private"), appRoot, process.env.COURTVIEW_WEB_REVISION).listen(19880, "127.0.0.1");
 }
