@@ -5,7 +5,9 @@ on:
       - 'dist/**'
       - 'ios/**'
       - 'scripts/package-ios.mjs'
+      - 'scripts/scheduled-analysis.mjs'
       - 'test/roster-freshness.test.mjs'
+      - 'test/scheduled-analysis.test.mjs'
       - '.github/workflows/roster-freshness.yml'
 permissions:
   contents: read
@@ -24,7 +26,7 @@ jobs:
           node-version: '24'
       - name: Check the web feed and packaged app
         run: |
-          node --test test/roster-freshness.test.mjs
+          node --test test/roster-freshness.test.mjs test/scheduled-analysis.test.mjs
           node ios/Tests/make-freshness-fixture.mjs dist
           cp ios/Courtview/Interface.html dist/index.html
           python3 -m http.server 8765 --bind 127.0.0.1 --directory dist &

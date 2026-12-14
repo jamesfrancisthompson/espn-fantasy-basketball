@@ -32,6 +32,14 @@ function leagueNotice(state) {
 }
 const standingsPercent = value => value == null ? "—" : (100 * value).toFixed(1) + "%";
 
+function rosterCoverage(rosters) {
+  const players = rosters.flatMap(team => team.players
+    .filter(player => !player.games.length)
+    .map(player => `<li>${esc(player.name)} · ${esc(team.name)}</li>`));
+  if (!players.length) return "";
+  return `<details class="panel scorelines roster-coverage"><summary>Rostered players without game logs (${players.length})</summary><ul>${players.join("")}</ul></details>`;
+}
+
 export function standingsView(state, rosters, byId) {
   const cats = chooseCategories(state);
   const sort = state.cats.includes(state.teamSort) ? state.teamSort : "overall";
@@ -56,7 +64,7 @@ export function standingsView(state, rosters, byId) {
     <p>1,000 simulated weeks · 3 starts per player · ties count half</p></div>
     <div class="scroll-table" role="region" aria-label="Team ranks and scores by category" tabindex="0">
     <table class="standings-table" aria-label="Category standings"><thead><tr><th scope="col">Fantasy team</th>${headings}</tr></thead>
-    <tbody>${body}</tbody></table></div></section>`;
+    <tbody>${body}</tbody></table></div></section>` + rosterCoverage(rosters);
 }
 
 function lineups(a, b) {
