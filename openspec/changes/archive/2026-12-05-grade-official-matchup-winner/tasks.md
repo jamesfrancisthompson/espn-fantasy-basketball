@@ -1,0 +1,3 @@
+- [x] Verify the collector grades a split-category final using the ESPN winner.
+- [x] Grade the overall forecast independently from the individual categories.
+- [x] Check corrections, replay, repository tests and strict OpenSpec validation.

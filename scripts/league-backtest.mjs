@@ -1,4 +1,6 @@
-import { majority, statId } from "./league-forecasts.mjs";
+import { statId } from "./league-forecasts.mjs";
+
+const matchupOutcomes = new Map([["HOME", "a"], ["AWAY", "b"], ["TIE", "tie"]]);
 
 export function initArchive(db) {
   db.exec(`PRAGMA busy_timeout=10000;
@@ -44,7 +46,7 @@ export function recordRun(db, at, snapshot, forecasts, schedule, today) {
     if (final === undefined) continue;
     const result = final === null ? null : JSON.stringify({
       categories: final,
-      outcome: majority(Object.values(final)),
+      outcome: matchupOutcomes.get(match.winner),
     });
     save.run(result, row.id);
   }
@@ -53,7 +55,7 @@ export function recordRun(db, at, snapshot, forecasts, schedule, today) {
 // null withdraws a grade. Missing or incomplete evidence leaves it as recorded.
 export function reportedCategories(match, categories) {
   if (match.winner === "UNDECIDED") return null;
-  if (!["HOME", "AWAY", "TIE"].includes(match.winner)) return undefined;
+  if (!matchupOutcomes.has(match.winner)) return undefined;
   const final = {};
   for (const key of categories) {
     const stat = match.home.cumulativeScore?.scoreByStat?.[statId[key]];
