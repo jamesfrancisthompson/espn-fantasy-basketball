@@ -71,3 +71,7 @@ While the Mac is online and the user is logged in, the private web host SHALL ch
 #### Scenario: An update fails
 - WHEN fetching, testing, or starting a release fails
 - THEN the previous working release remains available or is restored and the scheduler retries. An unchanged healthy release requires no restart.
+
+#### Scenario: Migrate an existing web service
+- WHEN installation replaces a loaded LaunchAgent definition
+- THEN it waits for the old service to unload and registers its replacement before reporting success.

@@ -40,7 +40,16 @@ plutil -insert StandardErrorPath -string "$host/web-update.log" "$agent"
 plutil -lint "$agent" "$stage/$site.plist"
 for label in "$site" "$updates"; do
   if ! cmp -s "$stage/$label.plist" "$agents/$label.plist"; then
-    if launchctl print "$domain/$label" >/dev/null 2>&1; then launchctl bootout "$domain/$label"; fi
+    if launchctl print "$domain/$label" >/dev/null 2>&1; then
+      launchctl bootout "$domain/$label"
+      # bootout can return while print still sees the departing service.
+      remaining=30
+      while launchctl print "$domain/$label" >/dev/null 2>&1; do
+        if [ "$remaining" -eq 0 ]; then echo "Timed out unloading $label" >&2; exit 1; fi
+        remaining=$((remaining - 1))
+        sleep 1
+      done
+    fi
     mv -f "$stage/$label.plist" "$agents/$label.plist"
   fi
   if ! launchctl print "$domain/$label" >/dev/null 2>&1; then launchctl bootstrap "$domain" "$agents/$label.plist"; fi
